@@ -67,6 +67,7 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
     advancePayment: initialData.paidAmount ? Number(initialData.paidAmount) : 10000,
     advanceDate: initialData.advanceDate || initialData.advance_date || initialData.invoiceDate || new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase(),
     paymentStage: initialData.paymentStage !== undefined ? initialData.paymentStage : "",
+    manualOutstandingPayment: initialData.manualOutstandingPayment !== undefined ? initialData.manualOutstandingPayment : "",
   }));
 
   // Re-sync modal form data whenever modal opens or initialData changes
@@ -83,6 +84,10 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
       const resolvedPaymentStage = activeHist?.paymentStage !== undefined
         ? activeHist.paymentStage
         : (initialData.paymentStage !== undefined ? initialData.paymentStage : "");
+
+      const resolvedManualOutstanding = activeHist?.manualOutstandingPayment !== undefined
+        ? activeHist.manualOutstandingPayment
+        : (initialData.manualOutstandingPayment !== undefined ? initialData.manualOutstandingPayment : "");
 
       const resolvedItems = activeHist?.items && activeHist.items.length > 0
         ? activeHist.items
@@ -157,6 +162,8 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
         totalProjectCost: initialData.totalProjectCost ? Number(initialData.totalProjectCost) : initialData.estimated_cost ? Number(initialData.estimated_cost) : 40000,
         costBreakdownNote: resolvedCostBreakdownNote,
         advancePayment: initialData.paidAmount ? Number(initialData.paidAmount) : 10000,
+        paymentStage: resolvedPaymentStage,
+        manualOutstandingPayment: resolvedManualOutstanding,
       });
     }
   }, [isOpen, initialData]);
@@ -236,6 +243,7 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
       advanceDate: invoiceData.advanceDate,
       paymentStage: effectivePaymentStage,
       costBreakdownNote: invoiceData.costBreakdownNote,
+      manualOutstandingPayment: invoiceData.manualOutstandingPayment,
       items: invoiceData.items,
       companyName: invoiceData.companyName,
       companyGstin: invoiceData.companyGstin,
@@ -269,6 +277,7 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
       proposalNo: nextNo,
       invoiceNo: `INV-${56 + newHistory.length}`,
       paymentStage: "",
+      manualOutstandingPayment: "",
       costBreakdownNote: "",
       proposalHistory: newHistory,
       advancePayment: currentInvoiceTotal,
@@ -501,6 +510,7 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
                   advanceDate: invoiceData.advanceDate,
                   paymentStage: effectivePaymentStage,
                   costBreakdownNote: invoiceData.costBreakdownNote,
+                  manualOutstandingPayment: invoiceData.manualOutstandingPayment,
                   items: invoiceData.items,
                   companyName: invoiceData.companyName,
                   companyGstin: invoiceData.companyGstin,
@@ -530,6 +540,7 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
                 const updatedData = {
                   ...invoiceData,
                   paymentStage: effectivePaymentStage,
+                  manualOutstandingPayment: invoiceData.manualOutstandingPayment,
                   proposalHistory: newHistory,
                 };
                 setInvoiceData(updatedData);
@@ -1346,16 +1357,30 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
                   </div>
                 </div>
 
-                <div className="text-xs">
-                  <label className="block text-slate-700 font-bold mb-1">
-                    Current Invoice Amount (Auto-Calculated ₹)
-                  </label>
-                  <input
-                    type="text"
-                    readOnly
-                    value={`₹${currentInvoiceTotal.toLocaleString("en-IN")}`}
-                    className="w-full border border-slate-200 rounded-lg p-2 bg-slate-50 font-extrabold text-slate-800 outline-none cursor-not-allowed"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block text-slate-700 font-bold mb-1">
+                      Current Invoice Amount (Auto-Calculated ₹)
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={`₹${currentInvoiceTotal.toLocaleString("en-IN")}`}
+                      className="w-full border border-slate-200 rounded-lg p-2 bg-slate-50 font-extrabold text-slate-800 outline-none cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-bold mb-1">
+                      Outstanding Payment (₹)
+                    </label>
+                    <input
+                      type="number"
+                      value={invoiceData.manualOutstandingPayment !== undefined ? invoiceData.manualOutstandingPayment : ""}
+                      onChange={(e) => handleInputChange("manualOutstandingPayment", e.target.value)}
+                      placeholder={`Auto: ₹${(((invoiceData.paymentStage || autoPaymentStage).toLowerCase().includes("final") && ((invoiceData.proposalHistory || []).length === 0 || remainingProjectCost === 0)) ? 0 : remainingProjectCost).toLocaleString("en-IN")}`}
+                      className="w-full border border-slate-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500 outline-none bg-white font-bold text-slate-900"
+                    />
+                  </div>
                 </div>
 
                 <div className="text-xs">
@@ -1382,6 +1407,11 @@ export default function ProjectInvoiceModal({ isOpen, onClose, onSave, initialDa
                   invoiceData={{
                     ...invoiceData,
                     paymentStage: (invoiceData.paymentStage !== undefined && invoiceData.paymentStage !== "") ? invoiceData.paymentStage : autoPaymentStage,
+                    outstandingPayment: (invoiceData.manualOutstandingPayment !== undefined && invoiceData.manualOutstandingPayment !== null && invoiceData.manualOutstandingPayment !== "")
+                      ? Number(invoiceData.manualOutstandingPayment)
+                      : ((invoiceData.paymentStage || autoPaymentStage).toLowerCase().includes("final"))
+                        ? (invoiceData.proposalHistory && invoiceData.proposalHistory.length > 0 ? remainingProjectCost : 0)
+                        : remainingProjectCost,
                   }}
                 />
               </div>

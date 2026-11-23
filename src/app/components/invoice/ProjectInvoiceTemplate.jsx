@@ -11,6 +11,7 @@ const ProjectInvoiceTemplate = forwardRef(({ invoiceData }, ref) => {
     documentType = "TAX INVOICE",
     proposalGiven = "Yes",
     proposalNo = 1,
+    proposalHistory = [],
     companyName = "Celeris Solutions",
     companyGstin = "33AAVFC1276D1ZI",
     companyEmail = "prabakar@celerissolutions.in",
@@ -61,6 +62,7 @@ const ProjectInvoiceTemplate = forwardRef(({ invoiceData }, ref) => {
     advancePayment = 10000,
     advanceDate = "07-SEP-2026",
     signatureUrl = null,
+    outstandingPayment: passedOutstandingPayment,
   } = invoiceData;
 
   // Compute Taxable Amount and Taxes
@@ -98,7 +100,41 @@ const ProjectInvoiceTemplate = forwardRef(({ invoiceData }, ref) => {
     roundOff = Number((finalTotal - unroundedTotal).toFixed(2));
   }
 
-  const outstandingPayment = Math.max(0, totalProjectCost - finalTotal);
+  const priorInvoices = (proposalHistory || []).filter(
+    (p) => Number(p.proposalNo) !== Number(proposalNo)
+  );
+  const priorBilledTotal = priorInvoices.reduce(
+    (acc, p) => acc + (Number(p.amount) || 0),
+    0
+  );
+  const cumulativeBilledTotal = priorBilledTotal + finalTotal;
+  const totalCostNum = Number(totalProjectCost) || 0;
+
+  const isFinalStage =
+    String(paymentStage || "").trim().toLowerCase().includes("final") ||
+    (totalCostNum > 0 && cumulativeBilledTotal >= totalCostNum);
+
+  let outstandingPayment = 0;
+  if (
+    passedOutstandingPayment !== undefined &&
+    passedOutstandingPayment !== null &&
+    passedOutstandingPayment !== "" &&
+    !isNaN(Number(passedOutstandingPayment))
+  ) {
+    outstandingPayment = Math.max(0, Number(passedOutstandingPayment));
+  } else if (isFinalStage) {
+    // If explicitly final stage, any remaining balance or 0 if it's the final settling invoice
+    if (priorInvoices.length > 0) {
+      outstandingPayment = Math.max(0, totalCostNum - cumulativeBilledTotal);
+    } else {
+      outstandingPayment = 0;
+    }
+  } else if (priorInvoices.length > 0) {
+    outstandingPayment = Math.max(0, totalCostNum - cumulativeBilledTotal);
+  } else {
+    outstandingPayment = Math.max(0, totalCostNum - finalTotal);
+  }
+
   const calculatedAdvancePayment = finalTotal;
   const amountInWords = numberToWordsINR(finalTotal);
 
@@ -450,6 +486,18 @@ const ProjectInvoiceTemplate = forwardRef(({ invoiceData }, ref) => {
                 Note: {costBreakdownNote}
               </p>
             )}
+            {/* Show prior payments from history if available */}
+            {priorInvoices.length > 0 ? (
+              priorInvoices.map((p, idx) => (
+                <p key={idx} className="font-semibold text-gray-900">
+                  {p.paymentStage || `Phase ${p.proposalNo} Payment`}: ₹{(Number(p.amount) || 0).toLocaleString("en-IN")}.00 (Paid) {p.invoiceDate || p.date || p.advanceDate || ""}
+                </p>
+              ))
+            ) : (isFinalStage && totalCostNum > finalTotal) ? (
+              <p className="font-semibold text-gray-900">
+                Initial / Advance Payment: ₹{(totalCostNum - finalTotal).toLocaleString("en-IN")}.00 (Paid)
+              </p>
+            ) : null}
             <p className="font-semibold text-gray-900">
               {paymentStage || "Advance Payment"}: ₹{calculatedAdvancePayment.toLocaleString("en-IN")}.00 (Paid) {advanceDate}
             </p>
