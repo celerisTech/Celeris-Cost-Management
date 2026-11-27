@@ -1,11 +1,9 @@
 "use client";
 import React from 'react';
 import { formatTitleCase, formatSentenceCase } from "../../../utils/textUtils";
-import dynamic from "next/dynamic";
 import { 
   User, 
   Phone, 
-  MapPin, 
   Calendar, 
   FileText, 
   ArrowRight, 
@@ -16,7 +14,8 @@ import {
   Trash2, 
   Search, 
   Check, 
-  Briefcase 
+  Briefcase,
+  AlertCircle
 } from "lucide-react";
 
 const ProjectDetailsStep = ({
@@ -52,18 +51,36 @@ const ProjectDetailsStep = ({
   const [activeProjectTab, setActiveProjectTab] = React.useState("add"); // "add" or "list"
   const [localSearch, setLocalSearch] = React.useState("");
 
-  // Dynamically import MapPicker with no SSR
-  const MapPicker = dynamic(() => import("./MapPicker"), {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-64 bg-gray-50 rounded-xl border border-gray-200 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-2 text-sm text-gray-500">Loading map...</p>
-        </div>
-      </div>
-    )
-  });
+  const todayStr = React.useMemo(() => new Date().toISOString().split("T")[0], []);
+  const [startBadInput, setStartBadInput] = React.useState(false);
+  const [endBadInput, setEndBadInput] = React.useState(false);
+
+  const startDateError = React.useMemo(() => {
+    if (!form.CM_Planned_Start_Date) return "";
+    if (form.CM_Planned_Start_Date < todayStr) {
+      return "Planned Start Date cannot be in the past or a finished date.";
+    }
+    return "";
+  }, [form.CM_Planned_Start_Date, todayStr]);
+
+  const endDateError = React.useMemo(() => {
+    if (!form.CM_Planned_End_Date) return "";
+    if (form.CM_Planned_End_Date < todayStr) {
+      return "Planned End Date cannot be in the past or a finished date.";
+    }
+    if (form.CM_Planned_Start_Date && form.CM_Planned_End_Date < form.CM_Planned_Start_Date) {
+      return "Planned End Date cannot be earlier than Planned Start Date.";
+    }
+    return "";
+  }, [form.CM_Planned_Start_Date, form.CM_Planned_End_Date, todayStr]);
+
+  // Ensure CM_Project_Type defaults to 'Web Development' if unset
+  React.useEffect(() => {
+    if (!form.CM_Project_Type) {
+      handleChange({ target: { name: 'CM_Project_Type', value: 'Web Development' } });
+      if (setForm) setForm(prev => ({ ...prev, CM_Project_Type: 'Web Development' }));
+    }
+  }, [form.CM_Project_Type]);
 
   const clearProjectForm = () => {
     const keysToClear = [
@@ -124,34 +141,17 @@ const ProjectDetailsStep = ({
       setActiveStep(0);
       return;
     }
+    const projectType = form.CM_Project_Type || "Web Development";
+    handleChange({ target: { name: 'CM_Project_Type', value: projectType } });
+    if (setForm) setForm(prev => ({ ...prev, CM_Project_Type: projectType }));
     setActiveStep(2);
-  };
-
-  const handleMapSelect = (lat, lng, address = null) => {
-    setForm(prev => {
-      const updates = {
-        ...prev,
-        CM_Latitude: lat,
-        CM_Longitude: lng,
-      };
-
-      if (address) {
-        updates.CM_Project_Location = address;
-      }
-
-      return updates;
-    });
-  };
-
-  const handleCoordinateChange = (e) => {
-    handleChange(e);
   };
 
   const handleProjectInputChange = (e) => {
     const { name, value } = e.target;
     let formattedValue = value;
 
-    if (["CM_Project_Name", "CM_Project_Location"].includes(name)) {
+    if (name === "CM_Project_Name") {
       formattedValue = formatTitleCase(value);
     } else if (name === "CM_Description") {
       formattedValue = formatSentenceCase(value);
@@ -200,22 +200,31 @@ const ProjectDetailsStep = ({
       return;
     }
 
+    if (startDateError) {
+      alert("❌ " + startDateError);
+      return;
+    }
+
+    if (endDateError) {
+      alert("❌ " + endDateError);
+      return;
+    }
+
     setSavingProject(true);
     setProjectMessage(null);
 
-    const latitude = form.CM_Latitude ? parseFloat(form.CM_Latitude) : null;
-    const longitude = form.CM_Longitude ? parseFloat(form.CM_Longitude) : null;
+    const projectType = form.CM_Project_Type || "Web Development";
 
     const payload = {
       CM_Project_Name: form.CM_Project_Name || null,
       CM_Project_Code: form.CM_Project_Code || null,
-      CM_Company_ID: form.CM_Company_ID || authUser?.company?.CM_Company_ID || authUser?.CM_Company_ID || null,
+      CM_Company_ID: form.CM_Company_ID || authUser?.company?.CM_Company_ID || authUser?.CM_Company_ID || "COM000001",
       CM_Customer_ID: cmCustomerId,
-      CM_Project_Type: form.CM_Project_Type || "Web Development",
+      CM_Project_Type: projectType,
       CM_Description: form.CM_Description || null,
       CM_Project_Location: form.CM_Project_Location || null,
-      CM_Latitude: !isNaN(latitude) ? latitude : null,
-      CM_Longitude: !isNaN(longitude) ? longitude : null,
+      CM_Latitude: form.CM_Latitude ? parseFloat(form.CM_Latitude) : null,
+      CM_Longitude: form.CM_Longitude ? parseFloat(form.CM_Longitude) : null,
       CM_Radius_Meters: form.CM_Radius_Meters ?? 150,
       CM_Estimated_Cost: form.CM_Estimated_Cost || null,
       CM_Actual_Cost: form.CM_Actual_Cost || null,
@@ -242,7 +251,8 @@ const ProjectDetailsStep = ({
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const msg = data?.error || data?.message || `Failed to ${createdProjectId ? 'update' : 'create'} project`;
+        const missingDetails = data?.missingFields ? ` (${data.missingFields.join(', ')})` : '';
+        const msg = (data?.error || data?.message || `Failed to ${createdProjectId ? 'update' : 'create'} project`) + missingDetails;
         setProjectMessage("❌ " + msg);
         alert(`❌ Failed to save project. ${msg}`);
         setSavingProject(false);
@@ -258,6 +268,8 @@ const ProjectDetailsStep = ({
       setCreatedProjectStartDate(startDate);
       setCreatedProjectEndDate(endDate);
       handleChange({ target: { name: "CM_Project_ID", value: projectId } });
+      handleChange({ target: { name: "CM_Project_Type", value: projectType } });
+      if (setForm) setForm(prev => ({ ...prev, CM_Project_ID: projectId, CM_Project_Type: projectType }));
 
       setTaskForms((prev) =>
         prev.map((t) => ({
@@ -499,77 +511,6 @@ const ProjectDetailsStep = ({
                   <option value="Others">Others</option>
                 </select>
               </div>
-
-              {/* Project Location String */}
-              <div className="col-span-full space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Project Location Site Address</label>
-                <input
-                  type="text"
-                  name="CM_Project_Location"
-                  value={form.CM_Project_Location || ""}
-                  onChange={handleProjectInputChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                  placeholder="e.g. Science Park, Block B"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Geographic Coordinates and Map */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-gray-200 bg-gray-50 flex items-center gap-3">
-              <MapPin className="text-gray-500" size={18} />
-              <h3 className="font-semibold text-gray-800 text-sm">Geographical Location Settings</h3>
-            </div>
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-gray-700">Latitude</label>
-                  <input
-                    type="number"
-                    step="0.00000001"
-                    name="CM_Latitude"
-                    value={form.CM_Latitude || ""}
-                    onChange={handleCoordinateChange}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                    placeholder="e.g. 11.0168"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-gray-700">Longitude</label>
-                  <input
-                    type="number"
-                    step="0.00000001"
-                    name="CM_Longitude"
-                    value={form.CM_Longitude || ""}
-                    onChange={handleCoordinateChange}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                    placeholder="e.g. 76.9558"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-medium text-gray-700">Radius Boundary (Meters)</label>
-                  <input
-                    type="number"
-                    name="CM_Radius_Meters"
-                    value={form.CM_Radius_Meters ?? 150}
-                    onChange={handleChange}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                    placeholder="150"
-                  />
-                </div>
-              </div>
-
-              {/* Map Picker Visual Area */}
-              <div className="space-y-2">
-                <label className="block text-xs font-medium text-gray-700">Map Pin Setter</label>
-                <MapPicker
-                  lat={form.CM_Latitude ? parseFloat(form.CM_Latitude) : null}
-                  lng={form.CM_Longitude ? parseFloat(form.CM_Longitude) : null}
-                  radius={form.CM_Radius_Meters ? parseInt(form.CM_Radius_Meters) : 150}
-                  onSelect={handleMapSelect}
-                />
-              </div>
             </div>
           </div>
 
@@ -585,20 +526,55 @@ const ProjectDetailsStep = ({
                 <input
                   type="date"
                   name="CM_Planned_Start_Date"
+                  min={todayStr}
                   value={form.CM_Planned_Start_Date || ""}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  onInput={(e) => {
+                    setStartBadInput(!!e.target.validity?.badInput);
+                  }}
+                  onChange={(e) => {
+                    setStartBadInput(!!e.target.validity?.badInput);
+                    handleChange(e);
+                    const newStart = e.target.value;
+                    if (newStart && form.CM_Planned_End_Date && form.CM_Planned_End_Date < newStart) {
+                      handleChange({ target: { name: 'CM_Planned_End_Date', value: newStart } });
+                      if (setForm) setForm(prev => ({ ...prev, CM_Planned_End_Date: newStart }));
+                    }
+                  }}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-1 focus:ring-blue-500 outline-none transition-all ${
+                    (startDateError || startBadInput) ? "border-rose-400 bg-rose-50/20 text-rose-900 ring-1 ring-rose-300" : "border-gray-300"
+                  }`}
                 />
+                {(startBadInput || startDateError) && (
+                  <p className="text-xs text-rose-600 font-medium mt-1 flex items-center gap-1 animate-in fade-in">
+                    <AlertCircle size={13} className="text-rose-500 shrink-0" />
+                    <span>{startBadInput ? "Invalid calendar date entered (e.g. non-existent day)." : startDateError}</span>
+                  </p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-gray-700">Planned End Date</label>
                 <input
                   type="date"
                   name="CM_Planned_End_Date"
+                  min={form.CM_Planned_Start_Date && form.CM_Planned_Start_Date > todayStr ? form.CM_Planned_Start_Date : todayStr}
                   value={form.CM_Planned_End_Date || ""}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  onInput={(e) => {
+                    setEndBadInput(!!e.target.validity?.badInput);
+                  }}
+                  onChange={(e) => {
+                    setEndBadInput(!!e.target.validity?.badInput);
+                    handleChange(e);
+                  }}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-1 focus:ring-blue-500 outline-none transition-all ${
+                    (endDateError || endBadInput) ? "border-rose-400 bg-rose-50/20 text-rose-900 ring-1 ring-rose-300" : "border-gray-300"
+                  }`}
                 />
+                {(endBadInput || endDateError) && (
+                  <p className="text-xs text-rose-600 font-medium mt-1 flex items-center gap-1 animate-in fade-in">
+                    <AlertCircle size={13} className="text-rose-500 shrink-0" />
+                    <span>{endBadInput ? "Invalid calendar date entered (e.g. non-existent day)." : endDateError}</span>
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -655,15 +631,14 @@ const ProjectDetailsStep = ({
               <button
                 type="button"
                 onClick={handleContinueWithoutSaving}
-                disabled={!createdProjectId}
-                className="px-5 py-2.5 border border-blue-600 text-blue-600 font-semibold text-sm rounded-lg hover:bg-blue-50 shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-5 py-2.5 border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold text-sm rounded-lg shadow-sm transition"
               >
-                Continue Without Saving
+                Skip / Continue
               </button>
               <button
                 type="submit"
-                disabled={savingProject}
-                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm flex items-center gap-1.5 transition disabled:opacity-50"
+                disabled={savingProject || !!startDateError || !!endDateError || startBadInput || endBadInput}
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm rounded-lg shadow-sm flex items-center gap-1.5 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {savingProject ? (
                   <>

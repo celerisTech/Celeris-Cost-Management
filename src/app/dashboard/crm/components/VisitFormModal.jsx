@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { X, Loader2, Activity, CheckCircle2, Settings } from "lucide-react";
 import toast from "react-hot-toast";
 import VisitStatusMasterPage from "../master/visit-status/page";
@@ -9,9 +9,18 @@ export default function VisitFormModal({
   onClose,
   selectedVisit,
   preselectedLeadId,
+  preselectedLead,
   user,
-  onSuccess
+  onSuccess,
+  zIndex = "z-[10000]"
 }) {
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const [leads, setLeads] = useState([]);
   const [executives, setExecutives] = useState([]);
   const [statusOptions, setStatusOptions] = useState([]);
@@ -59,73 +68,116 @@ export default function VisitFormModal({
     }
   }, [isOpen]);
 
+  const initialBlankForm = {
+    CM_Lead_ID: "",
+    CM_Sales_Executive_ID: "",
+    CM_Visit_Date: new Date().toISOString().split('T')[0],
+    CM_Purpose: "",
+    CM_Product_Discussed: "",
+    CM_Scope_Given: "",
+    CM_Demo_Given: "No",
+    CM_Proposal_Value: "",
+    CM_GST_Type: "Exclusive",
+    CM_Scope_Alteration: "",
+    CM_Value_Alteration: "",
+    CM_Further_Enhancement: "",
+    CM_Issues_Raised: "",
+    CM_Project_Handed_Over: "No",
+    CM_Trial_Version_Given: "No",
+    CM_Next_Followup_Date: "",
+    CM_Next_Followup_Time: "",
+    CM_Visit_Status: "Follow-up Needed",
+    CM_Visit_Products: "",
+    CM_Remarks: "",
+    CM_Images: []
+  };
+
   useEffect(() => {
     if (!isOpen) {
       setLeadSearchText("");
       setShowLeadSuggestions(false);
+      setAssignedProducts([]);
+      setFormData(initialBlankForm);
       return;
     }
 
     if (selectedVisit) {
-      setFormData({ ...selectedVisit });
-      const matchingLead = leads.find(l => String(l.CM_Lead_ID) === String(selectedVisit.CM_Lead_ID));
-      if (matchingLead) {
-        setLeadSearchText(`${matchingLead.CM_Client_Name} - ${matchingLead.CM_Company_Name || "Individual"}`);
+      const targetLeadId = selectedVisit.CM_Lead_ID || preselectedLead?.CM_Lead_ID || preselectedLeadId || "";
+      const clientName = selectedVisit.CM_Client_Name || preselectedLead?.CM_Client_Name || "";
+      const compName = selectedVisit.CM_Company_Name || preselectedLead?.CM_Company_Name || "Individual";
+
+      setFormData({
+        ...initialBlankForm,
+        ...selectedVisit,
+        CM_Lead_ID: targetLeadId,
+        CM_Visit_Date: selectedVisit.CM_Visit_Date ? new Date(selectedVisit.CM_Visit_Date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+        CM_Next_Followup_Date: selectedVisit.CM_Next_Followup_Date ? new Date(selectedVisit.CM_Next_Followup_Date).toISOString().split('T')[0] : ""
+      });
+
+      if (clientName) {
+        setLeadSearchText(`${clientName} - ${compName}`);
+      } else if (targetLeadId) {
+        fetch(`/api/sales-leads?leadId=${targetLeadId}`)
+          .then(r => r.json())
+          .then(data => {
+            if (!isMountedRef.current) return;
+            const l = data.lead || (data.leads && data.leads[0]) || data;
+            if (l && (l.CM_Client_Name || l.CM_Company_Name)) {
+              setLeadSearchText(`${l.CM_Client_Name || ""} - ${l.CM_Company_Name || "Individual"}`);
+            }
+          })
+          .catch(console.error);
       } else {
         setLeadSearchText("");
       }
     } else {
-      const initialLeadId = preselectedLeadId || "";
+      const targetLeadId = preselectedLead?.CM_Lead_ID || preselectedLeadId || "";
+      const clientName = preselectedLead?.CM_Client_Name || "";
+      const compName = preselectedLead?.CM_Company_Name || "Individual";
+
       setFormData({
-        CM_Lead_ID: initialLeadId,
+        ...initialBlankForm,
+        CM_Lead_ID: targetLeadId,
         CM_Sales_Executive_ID: (user?.CM_User_ID || user?.id) || "",
         CM_Visit_Date: new Date().toISOString().split('T')[0],
-        CM_Purpose: "",
-        CM_Product_Discussed: "",
-        CM_Scope_Given: "",
-        CM_Demo_Given: "No",
-        CM_Proposal_Value: "",
-        CM_GST_Type: "Exclusive",
-        CM_Scope_Alteration: "",
-        CM_Value_Alteration: "",
-        CM_Further_Enhancement: "",
-        CM_Issues_Raised: "",
-        CM_Project_Handed_Over: "No",
-        CM_Trial_Version_Given: "No",
-        CM_Next_Followup_Date: "",
-        CM_Next_Followup_Time: "",
-        CM_Visit_Status: "Follow-up Needed",
-        CM_Visit_Products: "",
-        CM_Remarks: "",
-        CM_Images: []
       });
 
-      if (initialLeadId && leads.length > 0) {
-        const matchingLead = leads.find(l => String(l.CM_Lead_ID) === String(initialLeadId));
-        if (matchingLead) {
-          setLeadSearchText(`${matchingLead.CM_Client_Name} - ${matchingLead.CM_Company_Name || "Individual"}`);
-        }
+      if (clientName) {
+        setLeadSearchText(`${clientName} - ${compName}`);
+      } else if (targetLeadId) {
+        fetch(`/api/sales-leads?leadId=${targetLeadId}`)
+          .then(r => r.json())
+          .then(data => {
+            if (!isMountedRef.current) return;
+            const l = data.lead || (data.leads && data.leads[0]) || data;
+            if (l && (l.CM_Client_Name || l.CM_Company_Name)) {
+              setLeadSearchText(`${l.CM_Client_Name || ""} - ${l.CM_Company_Name || "Individual"}`);
+            }
+          })
+          .catch(console.error);
       } else {
         setLeadSearchText("");
       }
     }
-  }, [isOpen, selectedVisit, preselectedLeadId]);
+  }, [isOpen, selectedVisit, preselectedLeadId, preselectedLead]);
 
   useEffect(() => {
     if (isOpen && formData.CM_Lead_ID && leads.length > 0 && !leadSearchText) {
       const matchingLead = leads.find(l => String(l.CM_Lead_ID) === String(formData.CM_Lead_ID));
-      if (matchingLead) {
+      if (matchingLead && isMountedRef.current) {
         setLeadSearchText(`${matchingLead.CM_Client_Name} - ${matchingLead.CM_Company_Name || "Individual"}`);
       }
     }
   }, [isOpen, formData.CM_Lead_ID, leads, leadSearchText]);
 
   useEffect(() => {
+    let active = true;
     if (isOpen && formData.CM_Lead_ID) {
       const fetchLeadProjects = async () => {
         try {
           const res = await fetch(`/api/sales-leads/projects?leadId=${formData.CM_Lead_ID}`);
           const projects = await res.json();
+          if (!active || !isMountedRef.current) return;
           if (Array.isArray(projects)) {
             const prodNames = projects.map(p => p.CM_Product_Name).filter(Boolean);
             setAssignedProducts(prodNames);
@@ -137,17 +189,22 @@ export default function VisitFormModal({
               }));
             }
           } else {
-            setAssignedProducts([]);
+            setAssignedProducts(prev => prev.length === 0 ? prev : []);
           }
         } catch (error) {
-          console.error("Failed to fetch lead projects:", error);
-          setAssignedProducts([]);
+          if (active && isMountedRef.current) {
+            console.error("Failed to fetch lead projects:", error);
+            setAssignedProducts(prev => prev.length === 0 ? prev : []);
+          }
         }
       };
       fetchLeadProjects();
     } else {
-      setAssignedProducts([]);
+      setAssignedProducts(prev => prev.length === 0 ? prev : []);
     }
+    return () => {
+      active = false;
+    };
   }, [formData.CM_Lead_ID, isOpen, selectedVisit]);
 
   useEffect(() => {
@@ -165,6 +222,7 @@ export default function VisitFormModal({
         : "/api/sales-leads?limit=10000";
       const res = await fetch(url);
       const data = await res.json();
+      if (!isMountedRef.current) return;
       if (res.ok) {
         if (searchQuery) {
           setLeads(prev => {
@@ -185,7 +243,7 @@ export default function VisitFormModal({
     try {
       const res = await fetch("/api/sales-leads?type=executives");
       const data = await res.json();
-      if (res.ok) setExecutives(data || []);
+      if (isMountedRef.current && res.ok) setExecutives(data || []);
     } catch (error) {
       console.error(error);
     }
@@ -195,6 +253,7 @@ export default function VisitFormModal({
     try {
       const res = await fetch("/api/master/visit-status?active=true");
       const data = await res.json();
+      if (!isMountedRef.current) return;
       if (data.success) {
         setStatusOptions(data.data.map(s => s.Status_Name));
         const colors = {};
@@ -212,6 +271,7 @@ export default function VisitFormModal({
     try {
       const res = await fetch("/api/master/visit-products?active=true");
       const data = await res.json();
+      if (!isMountedRef.current) return;
       if (data.success) {
         setProductOptions(data.data.map(p => p.Product_Name));
         const colors = {};
@@ -317,7 +377,7 @@ export default function VisitFormModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm text-gray-800">
+    <div className={`fixed inset-0 ${zIndex || "z-[10000]"} flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm text-gray-800`}>
       <div className="bg-white rounded-sm shadow-xl w-full max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-800 text-white">
           <h2 className="text-lg font-bold flex items-center gap-2">
@@ -342,7 +402,7 @@ export default function VisitFormModal({
                   placeholder="Search lead by name, company, phone, city..."
                   value={leadSearchText}
                   onFocus={() => setShowLeadSuggestions(true)}
-                  onBlur={() => setTimeout(() => setShowLeadSuggestions(false), 250)}
+                  onBlur={() => setTimeout(() => { if (isMountedRef.current) setShowLeadSuggestions(false); }, 250)}
                   onChange={(e) => {
                     setLeadSearchText(e.target.value);
                     setShowLeadSuggestions(true);
@@ -623,7 +683,7 @@ export default function VisitFormModal({
         </form>
 
         {isManageStatusModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] overflow-y-auto p-4 md:p-8">
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10010] overflow-y-auto p-4 md:p-8">
             <div className="bg-slate-50 min-h-[80vh] rounded-2xl shadow-2xl relative max-w-5xl mx-auto">
               <div className="pt-2 pb-6">
                 <VisitStatusMasterPage onClose={() => { setIsManageStatusModalOpen(false); fetchStatuses(); }} />
@@ -633,7 +693,7 @@ export default function VisitFormModal({
         )}
 
         {isManageProductModalOpen && (
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[70] overflow-y-auto p-4 md:p-8">
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[10010] overflow-y-auto p-4 md:p-8">
             <div className="bg-slate-50 min-h-[80vh] rounded-2xl shadow-2xl relative max-w-5xl mx-auto">
               <div className="pt-2 pb-6">
                 <VisitProductsMasterPage onClose={() => { setIsManageProductModalOpen(false); fetchProducts(); }} />

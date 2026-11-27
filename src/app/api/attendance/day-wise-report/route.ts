@@ -25,11 +25,25 @@ export async function GET(req: NextRequest) {
         let endDate: string;
         let dateLabel: string;
 
-        const formatToYYYYMMDD = (d: Date) => {
+        const formatToYYYYMMDD = (d: Date | string) => {
+            if (typeof d === 'string') return d.slice(0, 10);
             const y = d.getFullYear();
             const m = String(d.getMonth() + 1).padStart(2, '0');
             const day = String(d.getDate()).padStart(2, '0');
             return `${y}-${m}-${day}`;
+        };
+
+        const parseHours = (val: any) => {
+            if (!val) return 0;
+            if (typeof val === 'number') return val;
+            const str = String(val);
+            const colonIdx = str.indexOf(':');
+            if (colonIdx !== -1) {
+                const h = parseInt(str.slice(0, colonIdx), 10) || 0;
+                const m = parseInt(str.slice(colonIdx + 1), 10) || 0;
+                return h + (m || 0) / 60;
+            }
+            return parseFloat(str) || 0;
         };
 
         if (reportType === 'week') {
@@ -68,89 +82,103 @@ export async function GET(req: NextRequest) {
             dateLabel = date;
         }
 
+        // Fetch labors and attendance in parallel for maximum speed
         let labors: RowDataPacket[];
-        try {
-            const [rows] = await db.query<RowDataPacket[]>(
-                `SELECT 
-                    l.CM_Labor_Type_ID, 
-                    l.CM_Labor_Code,
-                    l.CM_First_Name, 
-                    l.CM_Last_Name,
-                    l.CM_Labor_Type,
-                    l.CM_Labor_Roll,
-                    l.CM_Phone_Number,
-                    l.CM_Company_ID
-                FROM ccms_labor l
-                WHERE l.CM_Status = 'Active'`
-            );
-            labors = rows;
-        } catch (err: any) {
-            console.error("Error fetching labors:", err);
-            throw new Error(`Failed to fetch labors: ${err.message}`);
-        }
-
         let attendance: RowDataPacket[];
         try {
-            const [rows] = await db.query<RowDataPacket[]>(
-                `SELECT 
-                    a.CM_Labor_ID,
-                    a.CM_Attendance_Date,
-                    a.CM_Project_ID,
-                    p.CM_Project_Name,
-                    a.CM_Status, 
-                    a.CM_In_Time, 
-                    a.CM_Out_Time, 
-                    a.CM_Total_Working_Hours, 
-                    a.CM_Remarks 
-                FROM ccms_attendance a
-                LEFT JOIN ccms_projects p ON a.CM_Project_ID = p.CM_Project_ID
-                WHERE a.CM_Attendance_Date BETWEEN ? AND ?`,
-                [startDate, endDate]
-            );
-            attendance = rows;
+            const [laborsResult, attendanceResult] = await Promise.all([
+                db.query<RowDataPacket[]>(
+                    `SELECT 
+                        l.CM_Labor_Type_ID, 
+                        l.CM_Labor_Code,
+                        l.CM_First_Name, 
+                        l.CM_Last_Name,
+                        l.CM_Labor_Type,
+                        l.CM_Labor_Roll,
+                        l.CM_Phone_Number,
+                        l.CM_Company_ID
+                    FROM ccms_labor l
+                    WHERE l.CM_Status = 'Active'`
+                ),
+                db.query<RowDataPacket[]>(
+                    `SELECT 
+                        a.CM_Labor_ID,
+                        a.CM_Attendance_Date,
+                        a.CM_Project_ID,
+                        p.CM_Project_Name,
+                        a.CM_Status, 
+                        a.CM_In_Time, 
+                        a.CM_Out_Time, 
+                        a.CM_Total_Working_Hours, 
+                        a.CM_Remarks 
+                    FROM ccms_attendance a
+                    LEFT JOIN ccms_projects p ON a.CM_Project_ID = p.CM_Project_ID
+                    WHERE a.CM_Attendance_Date BETWEEN ? AND ?`,
+                    [startDate, endDate]
+                ),
+            ]);
+            labors = laborsResult[0];
+            attendance = attendanceResult[0];
         } catch (err: any) {
-            console.error("Error fetching attendance:", err);
-            throw new Error(`Failed to fetch attendance: ${err.message}`);
+            console.error("Error fetching report data:", err);
+            throw new Error(`Failed to fetch report data: ${err.message}`);
         }
 
         if (reportType === 'day') {
-            // Day view - existing logic
-            const attendanceMap = new Map();
-            attendance.forEach((record: any) => {
-                attendanceMap.set(record.CM_Labor_ID, record);
-            });
+            // Day view: build lookup map in O(A)
+            const attendanceMap = new Map<string, any>();
+            for (let i = 0; i < attendance.length; i++) {
+                attendanceMap.set(attendance[i].CM_Labor_ID, attendance[i]);
+            }
 
-            const report = labors.map((labor: any) => {
+            let present = 0;
+            let absent = 0;
+            let halfDay = 0;
+            let onDuty = 0;
+            let holiday = 0;
+            let weekOff = 0;
+
+            const report = new Array(labors.length);
+            for (let i = 0; i < labors.length; i++) {
+                const labor = labors[i];
                 const attRecord = attendanceMap.get(labor.CM_Labor_Type_ID);
+                const status = attRecord ? attRecord.CM_Status : 'Absent';
 
-                return {
+                if (status === 'Present') present++;
+                else if (status === 'Absent') absent++;
+                else if (status === 'Half-Day') halfDay++;
+                else if (status === 'On-Duty') onDuty++;
+                else if (status === 'Holiday') holiday++;
+                else if (status === 'Week-Off') weekOff++;
+
+                report[i] = {
                     laborTypeId: labor.CM_Labor_Type_ID,
                     laborCode: labor.CM_Labor_Code,
                     firstName: labor.CM_First_Name,
                     lastName: labor.CM_Last_Name,
-                    fullName: `${labor.CM_First_Name} ${labor.CM_Last_Name}`.trim(),
+                    fullName: `${labor.CM_First_Name || ''} ${labor.CM_Last_Name || ''}`.trim(),
                     type: labor.CM_Labor_Type,
                     role: labor.CM_Labor_Roll,
                     phone: labor.CM_Phone_Number,
                     companyId: labor.CM_Company_ID,
                     projectId: attRecord ? attRecord.CM_Project_ID : null,
                     projectName: attRecord ? attRecord.CM_Project_Name : null,
-                    status: attRecord ? attRecord.CM_Status : 'Absent',
+                    status,
                     inTime: attRecord ? attRecord.CM_In_Time : null,
                     outTime: attRecord ? attRecord.CM_Out_Time : null,
                     totalHours: attRecord ? attRecord.CM_Total_Working_Hours : null,
                     remarks: attRecord ? attRecord.CM_Remarks : null,
                 };
-            });
+            }
 
             const summary = {
                 total: labors.length,
-                present: report.filter(r => r.status === 'Present').length,
-                absent: report.filter(r => r.status === 'Absent').length,
-                halfDay: report.filter(r => r.status === 'Half-Day').length,
-                onDuty: report.filter(r => r.status === 'On-Duty').length,
-                holiday: report.filter(r => r.status === 'Holiday').length,
-                weekOff: report.filter(r => r.status === 'Week-Off').length,
+                present,
+                absent,
+                halfDay,
+                onDuty,
+                holiday,
+                weekOff,
             };
 
             return NextResponse.json({
@@ -164,95 +192,101 @@ export async function GET(req: NextRequest) {
             });
 
         } else if (reportType === 'week') {
-            // Week view - group by employee with daily breakdown
-            const report = labors.map((labor: any) => {
-                const employeeAttendance = attendance.filter(
-                    (att: any) => att.CM_Labor_ID === labor.CM_Labor_Type_ID
-                );
+            // Group attendance by labor ID and date once in O(A)
+            const attByLaborAndDate = new Map<string, Map<string, any>>();
+            for (let i = 0; i < attendance.length; i++) {
+                const att = attendance[i];
+                let laborMap = attByLaborAndDate.get(att.CM_Labor_ID);
+                if (!laborMap) {
+                    laborMap = new Map();
+                    attByLaborAndDate.set(att.CM_Labor_ID, laborMap);
+                }
+                const dateKey = typeof att.CM_Attendance_Date === 'string'
+                    ? att.CM_Attendance_Date.slice(0, 10)
+                    : formatToYYYYMMDD(att.CM_Attendance_Date);
+                laborMap.set(dateKey, att);
+            }
 
-                // Create attendance map by date
-                const attByDate = new Map();
-                employeeAttendance.forEach((att: any) => {
-                    const d = new Date(att.CM_Attendance_Date);
-                    attByDate.set(formatToYYYYMMDD(d), att);
-                });
+            // Pre-calculate 7 days dates
+            const weekDates: string[] = [];
+            const currentDate = new Date(startDate);
+            for (let i = 0; i < 7; i++) {
+                weekDates.push(formatToYYYYMMDD(currentDate));
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
 
-                // Generate 7 days array
-                const days = [];
-                const currentDate = new Date(startDate);
-                for (let i = 0; i < 7; i++) {
-                    const dateStr = formatToYYYYMMDD(currentDate);
-                    const attRecord = attByDate.get(dateStr);
+            let totalPresent = 0;
+            let totalAbsent = 0;
 
-                    days.push({
+            const report = new Array(labors.length);
+            for (let l = 0; l < labors.length; l++) {
+                const labor = labors[l];
+                const laborMap = attByLaborAndDate.get(labor.CM_Labor_Type_ID);
+
+                let present = 0;
+                let absent = 0;
+                let holiday = 0;
+                let halfDay = 0;
+                let onDuty = 0;
+                let weekOff = 0;
+                let totalHours = 0;
+
+                const days = new Array(7);
+                for (let d = 0; d < 7; d++) {
+                    const dateStr = weekDates[d];
+                    const attRecord = laborMap ? laborMap.get(dateStr) : undefined;
+                    const status = attRecord ? attRecord.CM_Status : 'Absent';
+                    const hours = parseHours(attRecord?.CM_Total_Working_Hours);
+
+                    if (status === 'Present') present++;
+                    else if (status === 'Absent') absent++;
+                    else if (status === 'Holiday') holiday++;
+                    else if (status === 'Half-Day') halfDay++;
+                    else if (status === 'On-Duty') onDuty++;
+                    else if (status === 'Week-Off') weekOff++;
+
+                    totalHours += hours;
+
+                    days[d] = {
                         date: dateStr,
-                        status: attRecord ? attRecord.CM_Status : 'Absent',
+                        status,
                         projectId: attRecord ? attRecord.CM_Project_ID : null,
                         projectName: attRecord ? attRecord.CM_Project_Name : null,
                         inTime: attRecord ? attRecord.CM_In_Time : null,
                         outTime: attRecord ? attRecord.CM_Out_Time : null,
                         totalHours: attRecord ? attRecord.CM_Total_Working_Hours : null,
                         remarks: attRecord ? attRecord.CM_Remarks : null,
-                    });
-
-                    currentDate.setDate(currentDate.getDate() + 1);
+                    };
                 }
 
-                // Helper to parse hours
-                const parseHours = (val: any) => {
-                    if (!val) return 0;
-                    if (typeof val === 'number') return val;
-                    const str = String(val);
-                    if (str.includes(':')) {
-                        const [h, m] = str.split(':').map(Number);
-                        return h + (m || 0) / 60;
-                    }
-                    return parseFloat(str) || 0;
-                };
+                totalPresent += present;
+                totalAbsent += absent;
 
-                // Calculate week summary for this employee
-                const weekSummary = {
-                    present: days.filter(d => d.status === 'Present').length,
-                    absent: days.filter(d => d.status === 'Absent').length,
-                    holiday: days.filter(d => d.status === 'Holiday').length,
-                    halfDay: days.filter(d => d.status === 'Half-Day').length,
-                    onDuty: days.filter(d => d.status === 'On-Duty').length,
-                    weekOff: days.filter(d => d.status === 'Week-Off').length,
-                    totalHours: Math.round(days.reduce((sum, d) => sum + parseHours(d.totalHours), 0) * 100) / 100
-                };
-
-                return {
+                report[l] = {
                     laborTypeId: labor.CM_Labor_Type_ID,
                     laborCode: labor.CM_Labor_Code,
-                    fullName: `${labor.CM_First_Name} ${labor.CM_Last_Name}`.trim(),
+                    fullName: `${labor.CM_First_Name || ''} ${labor.CM_Last_Name || ''}`.trim(),
                     type: labor.CM_Labor_Type,
                     companyId: labor.CM_Company_ID,
                     days,
-                    weekSummary
+                    weekSummary: {
+                        present,
+                        absent,
+                        holiday,
+                        halfDay,
+                        onDuty,
+                        weekOff,
+                        totalHours: Math.round(totalHours * 100) / 100
+                    }
                 };
-            });
-
-            // Calculate overall summary
-            const allDays = report.flatMap(r => r.days);
-
-            // Helper for overall summary
-            const parseHours = (val: any) => {
-                if (!val) return 0;
-                if (typeof val === 'number') return val;
-                const str = String(val);
-                if (str.includes(':')) {
-                    const [h, m] = str.split(':').map(Number);
-                    return h + (m || 0) / 60;
-                }
-                return parseFloat(str) || 0;
-            };
+            }
 
             const summary = {
                 total: labors.length,
-                avgPresent: Math.round(allDays.filter(d => d.status === 'Present').length / 7),
-                avgAbsent: Math.round(allDays.filter(d => d.status === 'Absent').length / 7),
-                totalPresent: allDays.filter(d => d.status === 'Present').length,
-                totalAbsent: allDays.filter(d => d.status === 'Absent').length,
+                avgPresent: Math.round(totalPresent / 7),
+                avgAbsent: Math.round(totalAbsent / 7),
+                totalPresent,
+                totalAbsent,
                 workingDays: 7
             };
 
@@ -269,87 +303,121 @@ export async function GET(req: NextRequest) {
             });
 
         } else if (reportType === 'month') {
-            // Month view - summary per employee
-            const report = labors.map((labor: any) => {
-                const employeeAttendance = attendance.filter(
-                    (att: any) => att.CM_Labor_ID === labor.CM_Labor_Type_ID
-                );
+            // Group attendance by labor ID and date once in O(A)
+            const attByLaborAndDate = new Map<string, Map<string, any>>();
+            for (let i = 0; i < attendance.length; i++) {
+                const att = attendance[i];
+                let laborMap = attByLaborAndDate.get(att.CM_Labor_ID);
+                if (!laborMap) {
+                    laborMap = new Map();
+                    attByLaborAndDate.set(att.CM_Labor_ID, laborMap);
+                }
+                const dateKey = typeof att.CM_Attendance_Date === 'string'
+                    ? att.CM_Attendance_Date.slice(0, 10)
+                    : formatToYYYYMMDD(att.CM_Attendance_Date);
+                laborMap.set(dateKey, att);
+            }
 
-                // Calculate days in month
-                const start = new Date(startDate);
-                const end = new Date(endDate);
-                const totalDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+            // Calculate days in month
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+            const totalDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
-                // Create daily data array
-                const dailyData = [];
-                const attByDate = new Map();
-                employeeAttendance.forEach((att: any) => {
-                    const d = new Date(att.CM_Attendance_Date);
-                    attByDate.set(formatToYYYYMMDD(d), att);
-                });
+            // Pre-calculate month dates
+            const monthDates: string[] = [];
+            const currentDate = new Date(startDate);
+            for (let i = 0; i < totalDays; i++) {
+                monthDates.push(formatToYYYYMMDD(currentDate));
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
 
-                const currentDate = new Date(startDate);
-                for (let i = 0; i < totalDays; i++) {
-                    const dateStr = formatToYYYYMMDD(currentDate);
-                    const attRecord = attByDate.get(dateStr);
+            let sumPresentDays = 0;
+            let sumAbsentDays = 0;
+            let sumTotalHours = 0;
 
-                    dailyData.push({
+            const report = new Array(labors.length);
+            for (let l = 0; l < labors.length; l++) {
+                const labor = labors[l];
+                const laborMap = attByLaborAndDate.get(labor.CM_Labor_Type_ID);
+
+                let presentDays = 0;
+                let absentDays = 0;
+                let holidayDays = 0;
+                let onDutyDays = 0;
+                let halfDays = 0;
+                let weekOffDays = 0;
+                let totalHours = 0;
+                let workingCount = 0;
+
+                const dailyData = new Array(totalDays);
+                for (let d = 0; d < totalDays; d++) {
+                    const dateStr = monthDates[d];
+                    const attRecord = laborMap ? laborMap.get(dateStr) : undefined;
+                    const status = attRecord ? attRecord.CM_Status : 'Absent';
+                    const hours = parseHours(attRecord?.CM_Total_Working_Hours);
+
+                    if (status === 'Present') {
+                        presentDays++;
+                        workingCount++;
+                    } else if (status === 'Absent') {
+                        absentDays++;
+                    } else if (status === 'Holiday') {
+                        holidayDays++;
+                    } else if (status === 'On-Duty') {
+                        onDutyDays++;
+                        workingCount++;
+                    } else if (status === 'Half-Day') {
+                        halfDays++;
+                        workingCount++;
+                    } else if (status === 'Week-Off') {
+                        weekOffDays++;
+                    }
+
+                    totalHours += hours;
+
+                    dailyData[d] = {
                         date: dateStr,
-                        status: attRecord ? attRecord.CM_Status : 'Absent',
+                        status,
                         projectId: attRecord ? attRecord.CM_Project_ID : null,
                         projectName: attRecord ? attRecord.CM_Project_Name : null,
                         hours: attRecord ? attRecord.CM_Total_Working_Hours : 0
-                    });
-
-                    currentDate.setDate(currentDate.getDate() + 1);
+                    };
                 }
 
-                // Helper to parse hours
-                const parseHours = (val: any) => {
-                    if (!val) return 0;
-                    if (typeof val === 'number') return val;
-                    const str = String(val);
-                    if (str.includes(':')) {
-                        const [h, m] = str.split(':').map(Number);
-                        return h + (m || 0) / 60;
-                    }
-                    return parseFloat(str) || 0;
-                };
+                totalHours = Math.round(totalHours * 100) / 100;
+                sumPresentDays += presentDays;
+                sumAbsentDays += absentDays;
+                sumTotalHours += totalHours;
 
-                const totalHours = Math.round(dailyData.reduce((sum, d) => sum + parseHours(d.hours), 0) * 100) / 100;
+                const avgHoursPerDay = workingCount > 0 ? Math.round((totalHours / workingCount) * 10) / 10 : 0;
 
-                const monthSummary = {
-                    totalDays,
-                    presentDays: dailyData.filter(d => d.status === 'Present').length,
-                    absentDays: dailyData.filter(d => d.status === 'Absent').length,
-                    holidayDays: dailyData.filter(d => d.status === 'Holiday').length,
-                    onDutyDays: dailyData.filter(d => d.status === 'On-Duty').length,
-                    halfDays: dailyData.filter(d => d.status === 'Half-Day').length,
-                    weekOffDays: dailyData.filter(d => d.status === 'Week-Off').length,
-                    totalHours: totalHours,
-                    avgHoursPerDay: dailyData.length > 0
-                        ? Math.round((totalHours / (dailyData.filter(d => ["Present", "On-Duty", "Half-Day"].includes(d.status)).length || 1)) * 10) / 10
-                        : 0
-                };
-
-                return {
+                report[l] = {
                     laborTypeId: labor.CM_Labor_Type_ID,
                     laborCode: labor.CM_Labor_Code,
-                    fullName: `${labor.CM_First_Name} ${labor.CM_Last_Name}`.trim(),
+                    fullName: `${labor.CM_First_Name || ''} ${labor.CM_Last_Name || ''}`.trim(),
                     type: labor.CM_Labor_Type,
                     companyId: labor.CM_Company_ID,
-                    monthSummary,
+                    monthSummary: {
+                        totalDays,
+                        presentDays,
+                        absentDays,
+                        holidayDays,
+                        onDutyDays,
+                        halfDays,
+                        weekOffDays,
+                        totalHours,
+                        avgHoursPerDay
+                    },
                     dailyData
                 };
-            });
+            }
 
-            // Calculate overall summary
             const summary = {
                 total: labors.length,
-                totalDays: Math.round((new Date(endDate).getTime() - new Date(startDate).getTime()) / (1000 * 60 * 60 * 24)) + 1,
-                avgPresent: Math.round(report.reduce((sum, r) => sum + r.monthSummary.presentDays, 0) / labors.length),
-                avgAbsent: Math.round(report.reduce((sum, r) => sum + r.monthSummary.absentDays, 0) / labors.length),
-                totalHours: report.reduce((sum, r) => sum + r.monthSummary.totalHours, 0)
+                totalDays,
+                avgPresent: labors.length > 0 ? Math.round(sumPresentDays / labors.length) : 0,
+                avgAbsent: labors.length > 0 ? Math.round(sumAbsentDays / labors.length) : 0,
+                totalHours: Math.round(sumTotalHours * 100) / 100
             };
 
             return NextResponse.json({

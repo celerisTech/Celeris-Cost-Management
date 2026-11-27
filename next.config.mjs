@@ -7,6 +7,15 @@ const nextConfig = {
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 60,
   },
+  experimental: {
+    optimizePackageImports: [
+      'lucide-react',
+      'react-icons',
+      'date-fns',
+      'framer-motion',
+      'antd',
+    ],
+  },
   headers: async () => {
     return [
       {

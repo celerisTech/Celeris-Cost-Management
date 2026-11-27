@@ -40,7 +40,7 @@ export default function WorkLogsPage() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const res = await fetch("/api/projects");
+        const res = await fetch("/api/projects?type=simple");
         const data = await res.json();
         if (Array.isArray(data)) {
           setProjects(data);
@@ -345,8 +345,8 @@ export default function WorkLogsPage() {
                 </div>
                 <div className="p-0 overflow-x-auto">
                   <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50/80 border-b border-slate-200 text-xs uppercase tracking-wider font-bold text-slate-500">
+                    <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                      <tr className="bg-white text-[#A64D20]">
                         <th className="p-4 py-3">Project</th>
                         <th className="p-4 py-3">Total Employees</th>
                         <th className="p-4 py-3 text-right">Total Person-Days</th>
@@ -437,8 +437,8 @@ export default function WorkLogsPage() {
               
               <div className="p-0 overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-xs uppercase tracking-wider font-bold text-slate-500">
+                  <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                    <tr className="bg-white text-[#A64D20]">
                       <th className="p-4 py-3">Date</th>
                       <th className="p-4 py-3">Employee</th>
                       <th className="p-4 py-3">Project</th>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
-import { Briefcase, Users, Package, TrendingUp } from "lucide-react";
+import { Briefcase, Users, TrendingUp } from "lucide-react";
 import StatCardLoop from "./StatCardLoop"; 
 import { useRouter } from "next/navigation"; // For Next.js App Router
 // If using Next.js Pages Router: import { useRouter } from "next/router";
@@ -66,7 +66,6 @@ export default function StatsCards() {
   const [stats, setStats] = useState({
     total_projects: 0,
     total_labour: 0,
-    total_stock_value: 0,
     budget_utilized_percent: 0,
   });
   const [loading, setLoading] = useState(true);
@@ -99,7 +98,6 @@ export default function StatsCards() {
           setStats({
             total_projects: Number(data.total_projects ?? 0),
             total_labour: Number(data.total_labour ?? 0),
-            total_stock_value: Number(data.total_stock_value ?? 0),
             budget_utilized_percent: Math.min(100, Number(data.budget_utilized_percent ?? 0)),
           });
           setError("");
@@ -131,10 +129,6 @@ export default function StatsCards() {
         router.push("/labors"); // Navigate to employees page
         // React Router: navigate("/employees");
         break;
-      case "stock":
-        router.push("/warehouse"); // Navigate to inventory page
-        // React Router: navigate("/inventory");
-        break;
       case "budget":
         router.push("/expenses"); // Navigate to budget page
         // React Router: navigate("/budget");
@@ -163,15 +157,6 @@ export default function StatsCards() {
       color: "green",
       onClick: () => handleCardClick("labour"),
     },
-    // {
-    //   id: "stock",
-    //   title: "Stock Value",
-    //   value: <CountUp end={stats.total_stock_value} isCurrency={true} />,
-    //   icon: <Package className="text-purple-600" size={20} />,
-    //   note: "Inventory worth",
-    //   color: "purple",
-    //   onClick: () => handleCardClick("stock"),
-    // },
     {
       id: "budget",
       title: "Budget Utilized",

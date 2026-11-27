@@ -6,6 +6,9 @@ import ProjectDetails from './ProjectDetails';
 import EstimatedCost from './EstimatedCost';
 import Milestones from './Milestones';
 import TaskDetails from './TaskDetails';
+import TestingSection from './TestingSection';
+import DeploymentSection from './DeploymentSection';
+import LiveHostSupportSection from './LiveHostSupportSection';
 import {
   ShieldCheck, FileText, ChevronDown, FileCog,
   FileSpreadsheet, File, Share2, Loader2
@@ -15,7 +18,6 @@ export default function ProjectViewTab({
   selectedProject,
   handleEdit,
   setActiveTab,
-  handleProductAllocation,
   authUser,
 }) {
   const router = useRouter();
@@ -62,11 +64,14 @@ export default function ProjectViewTab({
   const [isEditingTask, setIsEditingTask] = useState(false);
   const [editTask, setEditTask] = useState(null);
   const [isAddingTask, setIsAddingTask] = useState(false);
+  const [isSubmittingTask, setIsSubmittingTask] = useState(false);
   const [newTask, setNewTask] = useState({
     CM_Task_Name: '',
+    CM_Task_Type: 'Development',
     CM_Engineer_ID: '',
     CM_Milestone_ID: '',
     CM_Assign_Date: '',
+    CM_Working_Date: '',
     CM_Due_Date: '',
     CM_Is_Active: 'Active'
   });
@@ -170,12 +175,16 @@ export default function ProjectViewTab({
   const calculateDelayDays = useCallback((dueDate, completionDate) => {
     if (!dueDate || !completionDate) return 0;
 
-    const due = new Date(dueDate);
-    const complete = new Date(completionDate);
+    const dueStr = String(dueDate).split('T')[0];
+    const compStr = String(completionDate).split('T')[0];
 
-    // Normalize both to midnight to avoid partial-day rounding issues
-    due.setHours(0, 0, 0, 0);
-    complete.setHours(0, 0, 0, 0);
+    const [dueY, dueM, dueD] = dueStr.split('-').map(Number);
+    const [compY, compM, compD] = compStr.split('-').map(Number);
+
+    if (!dueY || !dueM || !dueD || !compY || !compM || !compD) return 0;
+
+    const due = new Date(dueY, dueM - 1, dueD);
+    const complete = new Date(compY, compM - 1, compD);
 
     if (complete > due) {
       const timeDiff = complete.getTime() - due.getTime();
@@ -216,28 +225,35 @@ export default function ProjectViewTab({
 
     projectTasks.forEach(task => {
       const latestUpdate = latestStatusMap[task.CM_Task_ID];
-      if (latestUpdate) {
-        if (latestUpdate.CM_Status === "Completed") {
-          completedTasks++;
-          const delayDays = calculateDelayDays(task.CM_Due_Date, latestUpdate.CM_Update_Date);
-          if (delayDays > 0) {
-            delayedTasks++;
-            totalDelayDays += delayDays;
-          }
-        } else if (latestUpdate.CM_Status === "In Progress") {
-          inProgressTasks++;
-          const delayDays = calculateDelayDays(task.CM_Due_Date, latestUpdate.CM_Update_Date);
-          if (delayDays > 0) {
-            delayedTasks++;
-            totalDelayDays += delayDays;
-          }
+      const isAssignedForTesting = Boolean(
+        task.CM_Tester_ID || 
+        (task.Tester_Name && task.Tester_Name !== 'Unassigned') || 
+        (task.CM_Testing_Status && task.CM_Testing_Status !== 'Assign Task') || 
+        task.CM_Deployment_ID
+      );
+      const isTaskCompleted = isAssignedForTesting || latestUpdate?.CM_Status === "Completed";
+
+      if (isTaskCompleted) {
+        completedTasks++;
+        const updateDate = latestUpdate?.CM_Update_Date || task.CM_Due_Date;
+        const delayDays = calculateDelayDays(task.CM_Due_Date, updateDate);
+        if (delayDays > 0) {
+          totalDelayDays += delayDays;
         }
       } else {
-        const now = new Date().toISOString().split('T')[0];
-        const delayDays = calculateDelayDays(task.CM_Due_Date, now);
-        if (delayDays > 0) {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const delayAgainstToday = calculateDelayDays(task.CM_Due_Date, todayStr);
+        const delayAgainstUpdate = latestUpdate?.CM_Update_Date
+          ? calculateDelayDays(task.CM_Due_Date, latestUpdate.CM_Update_Date)
+          : 0;
+        const delayDays = Math.max(delayAgainstToday, delayAgainstUpdate);
+        const isDelayed = delayDays > 0 || latestUpdate?.CM_Status === "Delayed";
+
+        if (isDelayed) {
           delayedTasks++;
-          totalDelayDays += delayDays;
+          totalDelayDays += Math.max(delayDays, 1);
+        } else {
+          inProgressTasks++;
         }
       }
     });
@@ -267,6 +283,13 @@ export default function ProjectViewTab({
   const getTaskDelayInfo = (task) => {
     if (!task) return { isDelayed: false, delayDays: 0, latestStatus: 'Not Updated' };
 
+    const isAssignedForTesting = Boolean(
+      task.CM_Tester_ID || 
+      (task.Tester_Name && task.Tester_Name !== 'Unassigned') || 
+      (task.CM_Testing_Status && task.CM_Testing_Status !== 'Assign Task') || 
+      task.CM_Deployment_ID
+    );
+
     // Find latest update for this task
     const latestUpdate = taskUpdates
       .filter(update => update.CM_Task_ID === task.CM_Task_ID)
@@ -275,26 +298,32 @@ export default function ProjectViewTab({
     const dueDate = new Date(task.CM_Due_Date);
     const now = new Date();
 
-    if (!latestUpdate) {
-      // No updates yet - check if current date is past due date
-      const delayDays = calculateDelayDays(task.CM_Due_Date, now.toISOString().split('T')[0]);
+    const isCompleted = isAssignedForTesting || latestUpdate?.CM_Status === 'Completed';
 
+    if (isCompleted) {
+      const completionDate = latestUpdate?.CM_Update_Date || task.CM_Due_Date;
+      const delayDays = calculateDelayDays(task.CM_Due_Date, completionDate);
       return {
         isDelayed: delayDays > 0,
         delayDays: delayDays,
-        latestStatus: "Not Started",
-        lastUpdated: 'Never'
+        latestStatus: 'Completed',
+        lastUpdated: latestUpdate ? formatDate(latestUpdate.CM_Uploaded_At) : 'Never'
       };
     }
 
-    // Use the actual update date from the latest update for delay calculation
-    const updateDate = latestUpdate.CM_Update_Date;
-    const delayDays = calculateDelayDays(task.CM_Due_Date, updateDate);
+    // Incomplete task: check if today or update is past due date, or if explicitly marked Delayed
+    const todayStr = new Date().toISOString().split('T')[0];
+    const delayAgainstToday = calculateDelayDays(task.CM_Due_Date, todayStr);
+    const delayAgainstUpdate = latestUpdate?.CM_Update_Date
+      ? calculateDelayDays(task.CM_Due_Date, latestUpdate.CM_Update_Date)
+      : 0;
+    const delayDays = Math.max(delayAgainstToday, delayAgainstUpdate);
+    const isDelayed = delayDays > 0 || latestUpdate?.CM_Status === 'Delayed';
 
     return {
-      isDelayed: delayDays > 0,
-      delayDays: delayDays,
-      latestStatus: latestUpdate.CM_Status || "Not Updated",
+      isDelayed,
+      delayDays: isDelayed ? Math.max(delayDays, 1) : 0,
+      latestStatus: isDelayed ? 'Delayed' : (latestUpdate?.CM_Status || 'In Progress'),
       lastUpdated: latestUpdate ? formatDate(latestUpdate.CM_Uploaded_At) : 'Never'
     };
   };
@@ -399,7 +428,13 @@ export default function ProjectViewTab({
       setIsEditingProject(false);
       setEditProject(null);
     } else {
-      setEditProject({ ...selectedProject, engineers });
+      const currentCost =
+        (selectedProject?.CM_Estimated_Cost && Number(selectedProject.CM_Estimated_Cost) > 0)
+          ? selectedProject.CM_Estimated_Cost
+          : (solarEstimate?.CM_Total && Number(solarEstimate.CM_Total) > 0)
+            ? solarEstimate.CM_Total
+            : (selectedProject?.CM_Estimated_Cost || '');
+      setEditProject({ ...selectedProject, CM_Estimated_Cost: currentCost, engineers });
       setIsEditingProject(true);
     }
   };
@@ -675,6 +710,11 @@ export default function ProjectViewTab({
       return;
     }
 
+    if (editTask.CM_Due_Date && editTask.CM_Assign_Date && editTask.CM_Due_Date < editTask.CM_Assign_Date) {
+      showCustomAlert("Due date must be on or after the assign date", "warning");
+      return;
+    }
+
     if (!projectId) {
       showCustomAlert("Project ID is missing", "error");
       return;
@@ -698,14 +738,24 @@ export default function ProjectViewTab({
       formattedDueDate = `${year}-${month}-${day}`;
     }
 
+    let formattedWorkingDate = null;
+    if (editTask.CM_Working_Date) {
+      const [year, month, day] = editTask.CM_Working_Date.split('-');
+      if (year && month && day) {
+        formattedWorkingDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+      }
+    }
+
     const payload = {
       CM_Task_ID: editTask.CM_Task_ID,
       CM_Task_Name: editTask.CM_Task_Name.trim(),
+      CM_Task_Type: editTask.CM_Task_Type || 'Development',
       CM_Project_ID: projectId,
       CM_Company_ID: companyId,
       CM_Engineer_ID: editTask.CM_Engineer_ID || null,
       CM_Milestone_ID: editTask.CM_Milestone_ID || null,
       CM_Assign_Date: formattedAssignDate,
+      CM_Working_Date: formattedWorkingDate || formattedAssignDate,
       CM_Due_Date: formattedDueDate,
       CM_Is_Active: editTask.CM_Is_Active ?? "Active",
       CM_Image_URL: editTask.CM_Image_URL || null,
@@ -743,16 +793,32 @@ export default function ProjectViewTab({
 
   // Add task
   const handleAddTask = async () => {
+    if (isSubmittingTask) return;
+
     if (!newTask.CM_Task_Name || !newTask.CM_Engineer_ID || !newTask.CM_Assign_Date || !newTask.CM_Due_Date) {
       showCustomAlert('Please fill all required fields', 'warning');
       return;
     }
 
+    if (newTask.CM_Due_Date < newTask.CM_Assign_Date) {
+      showCustomAlert('Due date must be on or after the assign date', 'warning');
+      return;
+    }
+    const aYear = parseInt((newTask.CM_Assign_Date || '').split('-')[0], 10);
+    const dYear = parseInt((newTask.CM_Due_Date || '').split('-')[0], 10);
+    if (isNaN(aYear) || aYear < 2000 || isNaN(dYear) || dYear < 2000) {
+      showCustomAlert('Please enter a valid 4-digit year (year 2000 or later)', 'warning');
+      return;
+    }
+
+    setIsSubmittingTask(true);
     try {
       // Format dates properly
       const formattedTask = {
         ...newTask,
+        CM_Task_Type: newTask.CM_Task_Type || 'Development',
         CM_Assign_Date: newTask.CM_Assign_Date,
+        CM_Working_Date: newTask.CM_Working_Date || newTask.CM_Assign_Date,
         CM_Due_Date: newTask.CM_Due_Date,
         CM_Project_ID: selectedProject.CM_Project_ID,
         CM_Company_ID: selectedProject.CM_Company_ID,
@@ -769,6 +835,12 @@ export default function ProjectViewTab({
         body: JSON.stringify(formattedTask),
       });
 
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        showCustomAlert(err.error || err.message || 'Failed to add task', 'error');
+        return;
+      }
+
       if (response.ok) {
         const newTaskData = await response.json();
 
@@ -776,8 +848,10 @@ export default function ProjectViewTab({
         setIsAddingTask(false);
         setNewTask({
           CM_Task_Name: '',
+          CM_Task_Type: 'Development',
           CM_Engineer_ID: '',
           CM_Assign_Date: '',
+          CM_Working_Date: '',
           CM_Due_Date: '',
           CM_Is_Active: 'Active',
           CM_Milestone_ID: '' // Reset milestone ID too
@@ -795,6 +869,8 @@ export default function ProjectViewTab({
     } catch (error) {
       console.error('Error adding task:', error);
       showCustomAlert('Error adding task', 'error');
+    } finally {
+      setIsSubmittingTask(false);
     }
   };
 
@@ -1496,6 +1572,14 @@ export default function ProjectViewTab({
     }
   }, [selectedProject]);
 
+  // Refresh tasks when user switches to tasks section
+  useEffect(() => {
+    if (selectedProject?.CM_Project_ID && activeSection === 'tasks') {
+      fetchProjectTasks();
+      fetchTaskUpdates();
+    }
+  }, [activeSection, selectedProject?.CM_Project_ID]);
+
   // Add this useEffect for handling click outside to close the download dropdown
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -1682,8 +1766,10 @@ export default function ProjectViewTab({
             {[
               { id: 'details', name: 'Details', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
               { id: 'estimates', name: 'Estimates', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
-              { id: 'milestones', name: 'Milestones', icon: 'M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z' },
               { id: 'tasks', name: 'Tasks', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
+              { id: 'testing', name: 'Testing', icon: 'M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z' },
+              { id: 'deployment', name: 'Deployment', icon: 'M15.59 14.37a6 6 0 01-5.84 7.38v-4.8m5.84-2.58a14.98 14.98 0 006.16-12.12A14.98 14.98 0 009.631 8.41m5.96 5.96a14.926 14.926 0 01-5.841 2.58m-.119-8.54a6 6 0 00-7.381 5.84h4.8m2.58-5.84a14.927 14.927 0 00-2.58 5.84m2.699 2.7c-.103.021-.207.041-.311.06a15.09 15.09 0 01-2.448-2.448 14.9 14.9 0 01.06-.312m-2.24 2.39a4.493 4.493 0 00-1.757 4.306 4.493 4.493 0 004.306-1.758M16 8l2-2' },
+              { id: 'livehost', name: 'Live Host Support', icon: 'M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1778,6 +1864,8 @@ export default function ProjectViewTab({
             handleMilestoneChange={handleMilestoneChange}
             handleAddMilestone={handleAddMilestone}
             milestonesLoading={loadingMilestones}
+            projectTasks={projectTasks}
+            engineers={engineers}
             isEditingMilestone={isEditingMilestone}
             setIsEditingMilestone={setIsEditingMilestone}
             editMilestone={editMilestone}
@@ -1808,6 +1896,7 @@ export default function ProjectViewTab({
             handleUpdateTask={handleUpdateTask}
             isAddingTask={isAddingTask}
             setIsAddingTask={setIsAddingTask}
+            isSubmittingTask={isSubmittingTask}
             newTask={newTask}
             handleTaskChange={handleTaskChange}
             handleAddTask={handleAddTask}
@@ -1829,6 +1918,28 @@ export default function ProjectViewTab({
             milestones={milestones}
             onDeleteSuccess={fetchProjectTasks}
           />
+        )}
+
+        {activeSection === 'deployment' && (
+          <DeploymentSection
+            selectedProject={selectedProject}
+            engineers={engineers}
+            formatDate={formatDate}
+            authUser={authUser}
+          />
+        )}
+
+        {activeSection === 'testing' && (
+          <TestingSection
+            selectedProject={selectedProject}
+            engineers={engineers}
+            formatDate={formatDate}
+            authUser={authUser}
+          />
+        )}
+
+        {activeSection === 'livehost' && (
+          <LiveHostSupportSection selectedProject={selectedProject} />
         )}
       </div>
 

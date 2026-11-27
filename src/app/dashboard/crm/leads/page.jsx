@@ -1,4 +1,6 @@
 "use client";
+import LoadingState from "@/app/components/LoadingState";
+import AlertModal from "@/app/components/AlertModal";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
@@ -29,7 +31,7 @@ const SOURCE_OPTIONS = [
 ];
 
 const STATUS_COLORS = {
-  "New Lead": "bg-blue-100 text-blue-700 border-blue-200",
+  "New Lead": "bg-blue-100 text-[#A64D20] border-blue-200",
   "Follow-up Call": "bg-teal-100 text-teal-700 border-teal-200",
   "Follow Up": "bg-teal-100 text-teal-700 border-teal-200",
   "Visited": "bg-indigo-100 text-indigo-700 border-indigo-200",
@@ -75,429 +77,573 @@ export default function LeadsPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(50);
   const abortControllerRef = useRef(null);
+  const isFirstSearchRender = useRef(true);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
   useEffect(() => {
+    if (isFirstSearchRender.current) {
+      isFirstSearchRender.current = false;
+      return;
+    }
     const handler = setTimeout(() => {
       setDebouncedSearch(search);
+      setPage(1);
     }, 300);
     return () => clearTimeout(handler);
   }, [search]);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [summaryStats, setSummaryStats] = useState({ total: 0, newLead: 0, converted: 0, proposalSent: 0, notInterested: 0 });
-  const [execFilter, setExecFilter] = useState("");
-  const [industrialFilter, setIndustrialFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [filterCategories, setFilterCategories] = useState([]);
-  const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
-  const [dateQuickFilter, setDateQuickFilter] = useState(""); // 'today' | 'yesterday' | ''
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("history");
-  const [selectedLead, setSelectedLead] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
-  const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-  const [isManageStatusModalOpen, setIsManageStatusModalOpen] = useState(false);
-  const [isManageProductModalOpen, setIsManageProductModalOpen] = useState(false);
-  const [conversionRemarks, setConversionRemarks] = useState("");
-  const [selectedVisit, setSelectedVisit] = useState(null);
-  const [selectedPayment, setSelectedPayment] = useState(null);
-  const [visitFormData, setVisitFormData] = useState({});
-  const [paymentFormData, setPaymentFormData] = useState({});
-  const [leadVisits, setLeadVisits] = useState([]);
-  const [loadingVisits, setLoadingVisits] = useState(false);
-  const [leadPayments, setLeadPayments] = useState([]);
-  const [loadingPayments, setLoadingPayments] = useState(false);
-  const [leadProjects, setLeadProjects] = useState([]);
-  const [loadingProjects, setLoadingProjects] = useState(false);
-  const [isLeadProjectModalOpen, setIsLeadProjectModalOpen] = useState(false);
-  const [selectedLeadProject, setSelectedLeadProject] = useState(null);
-
-  // Custom Confirmation Modal State
-  const [confirmConfig, setConfirmConfig] = useState({
-    show: false,
-    title: '',
-    message: '',
-    confirmText: 'Confirm',
-    cancelText: 'Cancel',
-    type: 'danger',
-    onConfirm: null
-  });
-
-  const showConfirm = ({ title, message, confirmText = 'Yes, Delete', cancelText = 'Cancel', type = 'danger', onConfirm }) => {
-    setConfirmConfig({
-      show: true,
-      title,
-      message,
-      confirmText,
-      cancelText,
-      type,
-      onConfirm
-    });
-  };
-
-  const closeConfirm = () => {
-    setConfirmConfig(prev => ({ ...prev, show: false }));
-  };
-
-  const [visitStatusOptions, setVisitStatusOptions] = useState([]);
-  const [visitStatusColorsMap, setVisitStatusColorsMap] = useState({});
-
-  const [visitProductOptions, setVisitProductOptions] = useState([]);
-  const [visitProductColorsMap, setVisitProductColorsMap] = useState({});
-
-  const [industrialInput, setIndustrialInput] = useState("");
-  const [categoryInput, setCategoryInput] = useState("");
-  const [subcategoryInput, setSubcategoryInput] = useState("");
-
-  const [isAddingIndustrial, setIsAddingIndustrial] = useState(false);
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
-  const [isAddingSubcategory, setIsAddingSubcategory] = useState(false);
-
-  const [isEditingIndustrial, setIsEditingIndustrial] = useState(false);
-  const [isEditingCategory, setIsEditingCategory] = useState(false);
-  const [isEditingSubcategory, setIsEditingSubcategory] = useState(false);
-
-  const [formData, setFormData] = useState({
-    CM_Client_Name: "",
-    CM_Company_Name: "",
-    CM_Phone: "",
-    CM_Alt_Phone: "",
-    CM_Email: "",
-    CM_Address: "",
-    CM_City: "",
-    CM_Lead_Source: "",
-    CM_Product_Required: "",
-    CM_Project_Type: "",
-    CM_Expected_Budget: "",
-    CM_Sales_Executive_ID: "",
-    CM_Lead_Status: "New Lead",
-    CM_Followup_Status: "Follow Up",
-    CM_Remarks: "",
-    CM_Next_Follow_Up_Date: "",
-    CM_Next_Follow_Up_Time: "",
-    CM_Industrial_ID: "",
-    CM_Category_ID: "",
-    CM_Subcategory_ID: ""
-  });
-
-  const fetchFilterCategories = async (industrialId) => {
-    try {
-      const url = industrialId
-        ? `/api/sales-industrial?type=categories&industrialId=${industrialId}`
-        : "/api/sales-industrial?type=categories";
-      const res = await fetch(url);
-      const data = await res.json();
-      if (res.ok) setFilterCategories(data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
 
   useEffect(() => {
-    fetchExecutives();
-    fetchIndustrials();
-    fetchFilterCategories("");
-    fetchVisitStatuses();
-    fetchVisitProducts();
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, []);
 
-  // Reset page to 1 on filter changes
-  useEffect(() => {
-    if (page !== 1) {
-      setPage(1);
-    } else {
-      fetchLeads();
-    }
-  }, [statusFilter, execFilter, industrialFilter, categoryFilter, fromDate, toDate, debouncedSearch]);
-
-  // Fetch leads when page changes
-  useEffect(() => {
-    fetchLeads();
-  }, [page]);
-
-  useEffect(() => {
-    fetchFilterCategories(industrialFilter);
-  }, [industrialFilter]);
-
-  const fetchLeads = async (searchOverride) => {
-    try {
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-
-      setLoading(true);
-      const currentSearch = searchOverride !== undefined ? searchOverride : debouncedSearch;
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: limit.toString(),
-        search: currentSearch,
-        status: statusFilter,
-        executiveId: execFilter,
-        industrialId: industrialFilter,
-        categoryId: categoryFilter,
-        fromDate,
-        toDate
-      });
-      const res = await fetch(`/api/sales-leads?${params}`, {
-        signal: controller.signal
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setLeads(data.leads || []);
-        setTotal(data.total || 0);
-        if (data.stats) {
-          setSummaryStats(data.stats);
-        }
-        if (selectedLead) {
-          const updated = (data.leads || []).find(l => l.CM_Lead_ID == selectedLead.CM_Lead_ID);
-          if (updated) {
-            setSelectedLead(updated);
-          }
-        }
-      }
-    } catch (error) {
-      if (error?.name !== 'AbortError') {
-        toast.error("Failed to fetch leads");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchExecutives = async () => {
-    try {
-      const res = await fetch("/api/sales-leads?type=executives");
-      const data = await res.json();
-      if (res.ok) setExecutives(data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const fetchIndustrials = async () => {
-    try {
-      const res = await fetch("/api/sales-industrial?type=industrials");
-      const data = await res.json();
-      if (res.ok) setIndustrials(data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const fetchCategories = async (industrialId) => {
-    if (!industrialId) { setCategories([]); setSubcategories([]); return; }
-    try {
-      const res = await fetch(`/api/sales-industrial?type=categories&industrialId=${industrialId}`);
-      const data = await res.json();
-      if (res.ok) setCategories(data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const fetchSubcategories = async (categoryId) => {
-    if (!categoryId) { setSubcategories([]); return; }
-    try {
-      const res = await fetch(`/api/sales-industrial?type=subcategories&categoryId=${categoryId}`);
-      const data = await res.json();
-      if (res.ok) setSubcategories(data);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
-  const fetchVisitStatuses = async () => {
-    try {
-      const res = await fetch("/api/master/visit-status?active=true");
-      const data = await res.json();
-      if (data.success) {
-        setVisitStatusOptions(data.data.map(s => s.Status_Name));
-        const colors = {};
-        data.data.forEach(s => {
-          colors[s.Status_Name] = `bg-${s.Color_Code}-100 text-${s.Color_Code}-700 border-${s.Color_Code}-200`;
-        });
-        setVisitStatusColorsMap(colors);
-      }
-    } catch (err) {
-      console.error("Failed to fetch visit statuses", err);
-    }
-  };
-
-  const fetchVisitProducts = async () => {
-    try {
-      const res = await fetch("/api/master/visit-products?active=true");
-      const data = await res.json();
-      if (data.success) {
-        setVisitProductOptions(data.data.map(p => p.Product_Name));
-        const colors = {};
-        data.data.forEach(p => {
-          colors[p.Product_Name] = `bg-${p.Color_Code}-100 text-${p.Color_Code}-700 border-${p.Color_Code}-200`;
-        });
-        setVisitProductColorsMap(colors);
-      }
-    } catch (err) {
-      console.error("Failed to fetch visit products", err);
-    }
-  };
-
-  const handleSearch = (e) => {
-    if (e) e.preventDefault();
-    setDebouncedSearch(search);
-    if (page !== 1) {
-      setPage(1);
-    } else {
-      fetchLeads(search);
-    }
-  };
-
-  const openAddModal = () => {
-    setFormData({
-      CM_Client_Name: "",
-      CM_Company_Name: "",
-      CM_Phone: "",
-      CM_Alt_Phone: "",
-      CM_Email: "",
-      CM_Address: "",
-      CM_City: "",
-      CM_Lead_Source: "Direct",
-      CM_Product_Required: "",
-      CM_Project_Type: "",
-      CM_Expected_Budget: "",
-      CM_Sales_Executive_ID: (user?.CM_User_ID || user?.id) && executives.some(e => e.CM_User_ID == (user?.CM_User_ID || user?.id)) ? (user?.CM_User_ID || user?.id) : "",
-      CM_Lead_Status: "New Lead",
-      CM_Followup_Status: "Follow Up",
-      CM_Remarks: "",
-      CM_Next_Follow_Up_Date: "",
-      CM_Next_Follow_Up_Time: "",
-      CM_Industrial_ID: "",
-      CM_Category_ID: "",
-      CM_Subcategory_ID: ""
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+    const [summaryStats, setSummaryStats] = useState({
+        total: 0,
+        newLead: 0,
+        converted: 0,
+        proposalSent: 0,
+        notInterested: 0
     });
-    setCategories([]);
-    setSubcategories([]);
-    setSelectedLead(null);
-    setIsModalOpen(true);
-  };
-
-  const openEditModal = async (lead) => {
-    setFormData({
-      ...lead,
-      CM_Next_Follow_Up_Date: lead.CM_Next_Follow_Up_Date || "",
-      CM_Next_Follow_Up_Time: lead.CM_Next_Follow_Up_Time || ""
+    const [execFilter, setExecFilter] = useState("");
+    const [industrialFilter, setIndustrialFilter] = useState("");
+    const [categoryFilter, setCategoryFilter] = useState("");
+    const [filterCategories, setFilterCategories] = useState([]);
+    const [isFiltersExpanded, setIsFiltersExpanded] = useState(false);
+    const [dateQuickFilter, setDateQuickFilter] = useState(""); // 'today' | 'yesterday' | ''
+    const [fromDate, setFromDate] = useState("");
+    const [toDate, setToDate] = useState("");
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isDetailOpen, setIsDetailOpen] = useState(false);
+    const [activeTab, setActiveTab] = useState("history");
+    const [mainView, setMainView] = useState("leads");
+    const [followupModalLead, setFollowupModalLead] = useState(null);
+    const [selectedLead, setSelectedLead] = useState(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isConvertModalOpen, setIsConvertModalOpen] = useState(false);
+    const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
+    const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+    const [isManageStatusModalOpen, setIsManageStatusModalOpen] = useState(false);
+    const [isManageProductModalOpen, setIsManageProductModalOpen] = useState(false);
+    const [conversionRemarks, setConversionRemarks] = useState("");
+    const [selectedVisit, setSelectedVisit] = useState(null);
+    const [selectedPayment, setSelectedPayment] = useState(null);
+    const [visitFormData, setVisitFormData] = useState({});
+    const [paymentFormData, setPaymentFormData] = useState({});
+    const [leadVisits, setLeadVisits] = useState([]);
+    const [loadingVisits, setLoadingVisits] = useState(false);
+    const [leadPayments, setLeadPayments] = useState([]);
+    const [loadingPayments, setLoadingPayments] = useState(false);
+    const [leadProjects, setLeadProjects] = useState([]);
+    const [loadingProjects, setLoadingProjects] = useState(false);
+    const [isLeadProjectModalOpen, setIsLeadProjectModalOpen] = useState(false);
+    const [selectedLeadProject, setSelectedLeadProject] = useState(null);
+    // Custom Confirmation Modal State
+    const [confirmConfig, setConfirmConfig] = useState({
+        show: false,
+        title: '',
+        message: '',
+        confirmText: 'Confirm',
+        cancelText: 'Cancel',
+        type: 'danger',
+        onConfirm: null
     });
-    setSelectedLead(lead);
-    setIsModalOpen(true);
-    // Pre-load cascading dropdowns for existing values
-    if (lead.CM_Industrial_ID) {
-      await fetchCategories(lead.CM_Industrial_ID);
-    }
-    if (lead.CM_Category_ID) {
-      await fetchSubcategories(lead.CM_Category_ID);
-    }
-  };
+    const showConfirm = ({ title, message, confirmText = 'Yes, Delete', cancelText = 'Cancel', type = 'danger', onConfirm })=>{
+        setConfirmConfig({
+            show: true,
+            title,
+            message,
+            confirmText,
+            cancelText,
+            type,
+            onConfirm
+        });
+    };
+    const closeConfirm = ()=>{
+        setConfirmConfig((prev)=>({
+                ...prev,
+                show: false
+            }));
+    };
+    const [visitStatusOptions, setVisitStatusOptions] = useState([]);
+    const [visitStatusColorsMap, setVisitStatusColorsMap] = useState({});
+    const [visitProductOptions, setVisitProductOptions] = useState([]);
+    const [visitProductColorsMap, setVisitProductColorsMap] = useState({});
+    const [industrialInput, setIndustrialInput] = useState("");
+    const [categoryInput, setCategoryInput] = useState("");
+    const [subcategoryInput, setSubcategoryInput] = useState("");
+    const [isAddingIndustrial, setIsAddingIndustrial] = useState(false);
+    const [isAddingCategory, setIsAddingCategory] = useState(false);
+    const [isAddingSubcategory, setIsAddingSubcategory] = useState(false);
+    const [isEditingIndustrial, setIsEditingIndustrial] = useState(false);
+    const [isEditingCategory, setIsEditingCategory] = useState(false);
+    const [isEditingSubcategory, setIsEditingSubcategory] = useState(false);
+    const [formData, setFormData] = useState({
+        CM_Client_Name: "",
+        CM_Company_Name: "",
+        CM_Phone: "",
+        CM_Alt_Phone: "",
+        CM_Email: "",
+        CM_Address: "",
+        CM_City: "",
+        CM_Lead_Source: "",
+        CM_Product_Required: "",
+        CM_Project_Type: "",
+        CM_Expected_Budget: "",
+        CM_Sales_Executive_ID: "",
+        CM_Lead_Status: "New Lead",
+        CM_Followup_Status: "Follow Up",
+        CM_Remarks: "",
+        CM_Next_Follow_Up_Date: "",
+        CM_Next_Follow_Up_Time: "",
+        CM_Industrial_ID: "",
+        CM_Category_ID: "",
+        CM_Subcategory_ID: ""
+    });
+    const fetchFilterCategories = async (industrialId)=>{
+        try {
+            const url = industrialId ? `/api/sales-industrial?type=categories&industrialId=${industrialId}` : "/api/sales-industrial?type=categories";
+            const res = await fetch(url);
+            const data = await res.json();
+            if (res.ok) setFilterCategories(data);
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    useEffect(() => {
 
-  const fetchLeadVisits = async (leadId) => {
-    setLoadingVisits(true);
-    try {
-      const res = await fetch(`/api/sales-visits?leadId=${leadId}&limit=50`);
-      const data = await res.json();
-      if (res.ok) {
-        setLeadVisits(data.visits || []);
-      } else {
+            fetchExecutives();
+            fetchIndustrials();
+            fetchFilterCategories("");
+            fetchVisitStatuses();
+            fetchVisitProducts();
+        }, []);
+    useEffect(() => {
+        fetchLeads();
+    }, [page, statusFilter, execFilter, industrialFilter, categoryFilter, fromDate, toDate, debouncedSearch, limit]);
+    useEffect(() => {
+
+            fetchFilterCategories(industrialFilter);
+        }, [
+        industrialFilter
+    ]);
+    const fetchLeads = async (searchOverride)=>{
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+        }
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
+        try {
+            setLoading(true);
+            const currentSearch = searchOverride !== undefined ? searchOverride : debouncedSearch;
+            const params = new URLSearchParams({
+                page: page.toString(),
+                limit: limit.toString(),
+                search: currentSearch,
+                status: statusFilter,
+                executiveId: execFilter,
+                industrialId: industrialFilter,
+                categoryId: categoryFilter,
+                fromDate,
+                toDate
+            });
+            const res = await fetch(`/api/sales-leads?${params}`, {
+                signal: controller.signal
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setLeads(data.leads || []);
+                setTotal(data.total || 0);
+                if (data.stats) {
+                    setSummaryStats(data.stats);
+                }
+                if (selectedLead) {
+                    const updated = (data.leads || []).find((l)=>l.CM_Lead_ID == selectedLead.CM_Lead_ID);
+                    if (updated) {
+                        setSelectedLead(updated);
+                    }
+                }
+            }
+        } catch (error) {
+            if (error?.name !== 'AbortError') {
+                toast.error("Failed to fetch leads");
+            }
+        } finally{
+            if (abortControllerRef.current === controller) {
+                setLoading(false);
+            }
+        }
+    };
+    const fetchExecutives = async ()=>{
+        try {
+            const res = await fetch("/api/sales-leads?type=executives");
+            const data = await res.json();
+            if (res.ok) setExecutives(data);
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    const fetchIndustrials = async ()=>{
+        try {
+            const res = await fetch("/api/sales-industrial?type=industrials");
+            const data = await res.json();
+            if (res.ok) setIndustrials(data);
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    const fetchCategories = async (industrialId)=>{
+        if (!industrialId) {
+            setCategories([]);
+            setSubcategories([]);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/sales-industrial?type=categories&industrialId=${industrialId}`);
+            const data = await res.json();
+            if (res.ok) setCategories(data);
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    const fetchSubcategories = async (categoryId)=>{
+        if (!categoryId) {
+            setSubcategories([]);
+            return;
+        }
+        try {
+            const res = await fetch(`/api/sales-industrial?type=subcategories&categoryId=${categoryId}`);
+            const data = await res.json();
+            if (res.ok) setSubcategories(data);
+        } catch (error) {
+            console.error(error);
+        }
+    };
+    const fetchVisitStatuses = async ()=>{
+        try {
+            const res = await fetch("/api/master/visit-status?active=true");
+            const data = await res.json();
+            if (data.success) {
+                setVisitStatusOptions(data.data.map((s)=>s.Status_Name));
+                const colors = {};
+                data.data.forEach((s)=>{
+                    colors[s.Status_Name] = `bg-${s.Color_Code}-100 text-${s.Color_Code}-700 border-${s.Color_Code}-200`;
+                });
+                setVisitStatusColorsMap(colors);
+            }
+        } catch (err) {
+            console.error("Failed to fetch visit statuses", err);
+        }
+    };
+    const fetchVisitProducts = async ()=>{
+        try {
+            const res = await fetch("/api/master/visit-products?active=true");
+            const data = await res.json();
+            if (data.success) {
+                setVisitProductOptions(data.data.map((p)=>p.Product_Name));
+                const colors = {};
+                data.data.forEach((p)=>{
+                    colors[p.Product_Name] = `bg-${p.Color_Code}-100 text-${p.Color_Code}-700 border-${p.Color_Code}-200`;
+                });
+                setVisitProductColorsMap(colors);
+            }
+        } catch (err) {
+            console.error("Failed to fetch visit products", err);
+        }
+    };
+    const handleSearch = (e)=>{
+        if (e) e.preventDefault();
+        if (debouncedSearch !== search) {
+            setDebouncedSearch(search);
+            setPage(1);
+        } else if (page !== 1) {
+            setPage(1);
+        } else {
+            fetchLeads(search);
+        }
+    };
+    const openAddModal = ()=>{
+        setFormData({
+            CM_Client_Name: "",
+            CM_Company_Name: "",
+            CM_Phone: "",
+            CM_Alt_Phone: "",
+            CM_Email: "",
+            CM_Address: "",
+            CM_City: "",
+            CM_Lead_Source: "Direct",
+            CM_Product_Required: "",
+            CM_Project_Type: "",
+            CM_Expected_Budget: "",
+            CM_Sales_Executive_ID: (user?.CM_User_ID || user?.id) && executives.some((e)=>e.CM_User_ID == (user?.CM_User_ID || user?.id)) ? user?.CM_User_ID || user?.id : "",
+            CM_Lead_Status: "New Lead",
+            CM_Followup_Status: "Follow Up",
+            CM_Remarks: "",
+            CM_Next_Follow_Up_Date: "",
+            CM_Next_Follow_Up_Time: "",
+            CM_Industrial_ID: "",
+            CM_Category_ID: "",
+            CM_Subcategory_ID: ""
+        });
+        setCategories([]);
+        setSubcategories([]);
+        setSelectedLead(null);
+        setIsModalOpen(true);
+    };
+    const openEditModal = async (lead)=>{
+        setFormData({
+            ...lead,
+            CM_Next_Follow_Up_Date: lead.CM_Next_Follow_Up_Date || "",
+            CM_Next_Follow_Up_Time: lead.CM_Next_Follow_Up_Time || ""
+        });
+        setSelectedLead(lead);
+        setIsModalOpen(true);
+        // Pre-load cascading dropdowns for existing values
+        if (lead.CM_Industrial_ID) {
+            await fetchCategories(lead.CM_Industrial_ID);
+        }
+        if (lead.CM_Category_ID) {
+            await fetchSubcategories(lead.CM_Category_ID);
+        }
+    };
+    const fetchLeadVisits = async (leadId)=>{
+        setLoadingVisits(true);
+        try {
+            const res = await fetch(`/api/sales-visits?leadId=${leadId}&limit=50`);
+            const data = await res.json();
+            if (res.ok) {
+                setLeadVisits(data.visits || []);
+            } else {
+                setLeadVisits([]);
+            }
+        } catch (error) {
+            console.error("Failed to fetch visits", error);
+            setLeadVisits([]);
+        } finally{
+            setLoadingVisits(false);
+        }
+    };
+    const fetchLeadPayments = async (leadId)=>{
+        setLoadingPayments(true);
+        try {
+            const res = await fetch(`/api/sales-payments?leadId=${leadId}&limit=50`);
+            const data = await res.json();
+            if (res.ok) {
+                setLeadPayments(data.payments || []);
+            } else {
+                setLeadPayments([]);
+            }
+        } catch (error) {
+            console.error("Failed to fetch payments", error);
+            setLeadPayments([]);
+        } finally{
+            setLoadingPayments(false);
+        }
+    };
+    const openFollowupModal = (lead) => {
+        setFollowupModalLead(lead);
+        setSelectedLead(lead);
         setLeadVisits([]);
-      }
-    } catch (error) {
-      console.error("Failed to fetch visits", error);
-      setLeadVisits([]);
-    } finally {
-      setLoadingVisits(false);
-    }
-  };
-
-  const fetchLeadPayments = async (leadId) => {
-    setLoadingPayments(true);
-    try {
-      const res = await fetch(`/api/sales-payments?leadId=${leadId}&limit=50`);
-      const data = await res.json();
-      if (res.ok) {
-        setLeadPayments(data.payments || []);
-      } else {
         setLeadPayments([]);
-      }
-    } catch (error) {
-      console.error("Failed to fetch payments", error);
-      setLeadPayments([]);
-    } finally {
-      setLoadingPayments(false);
-    }
+        fetchLeadVisits(lead.CM_Lead_ID);
+        fetchLeadPayments(lead.CM_Lead_ID);
+    };
+    const openDetail = (lead)=>{
+        if (selectedLead && selectedLead.CM_Lead_ID === lead.CM_Lead_ID && isDetailOpen) {
+            setIsDetailOpen(false);
+            setSelectedLead(null);
+        } else {
+            setSelectedLead(lead);
+            setLeadVisits([]);
+            setLeadPayments([]);
+            setLeadProjects([]);
+            setIsDetailOpen(true);
+            setActiveTab("history");
+            fetchLeadVisits(lead.CM_Lead_ID);
+            fetchLeadPayments(lead.CM_Lead_ID);
+            fetchLeadProjects(lead.CM_Lead_ID);
+        }
+    };
+    const fetchLeadProjects = async (leadId)=>{
+        setLoadingProjects(true);
+        try {
+            const res = await fetch(`/api/sales-leads/projects?leadId=${leadId}`);
+            const data = await res.json();
+            if (res.ok) {
+                setLeadProjects(data || []);
+            } else {
+                setLeadProjects([]);
+            }
+        } catch (error) {
+            console.error("Failed to fetch lead projects", error);
+            setLeadProjects([]);
+        } finally{
+            setLoadingProjects(false);
+        }
+    };
+    const handleDeleteLeadProject = (project)=>{
+        showConfirm({
+            title: "Delete Project/Product?",
+            message: `Are you sure you want to delete "${project.CM_Product_Name}"?`,
+            confirmText: "Yes, Delete",
+            type: "danger",
+            onConfirm: async ()=>{
+                try {
+                    const res = await fetch("/api/sales-leads/projects?_method=DELETE", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            CM_Lead_Project_ID: project.CM_Lead_Project_ID,
+                            CM_Lead_ID: selectedLead.CM_Lead_ID,
+                            CM_Updated_By: user?.CM_User_ID || user?.id
+                        })
+                    });
+                    if (res.ok) {
+                        toast.success("Project/Product deleted successfully");
+                        fetchLeadProjects(selectedLead.CM_Lead_ID);
+                        fetchLeads();
+                    } else {
+                        toast.error("Failed to delete project/product");
+                    }
+                } catch (error) {
+                    toast.error("An error occurred");
+                }
+            }
+        });
+    };
+
+  const openAddVisitModal = (lead) => {
+    setSelectedLead(lead);
+    setSelectedVisit(null);
+    setIsVisitModalOpen(true);
   };
 
-  const openDetail = (lead) => {
-    if (selectedLead && selectedLead.CM_Lead_ID === lead.CM_Lead_ID && isDetailOpen) {
-      setIsDetailOpen(false);
-      setSelectedLead(null);
-    } else {
-      setSelectedLead(lead);
-      setLeadVisits([]);
-      setLeadPayments([]);
-      setLeadProjects([]);
-      setIsDetailOpen(true);
-      setActiveTab("history");
-      fetchLeadVisits(lead.CM_Lead_ID);
-      fetchLeadPayments(lead.CM_Lead_ID);
-      fetchLeadProjects(lead.CM_Lead_ID);
-    }
+  const openEditVisitModal = (v, lead) => {
+    setSelectedLead(lead);
+    setSelectedVisit(v);
+    setIsVisitModalOpen(true);
   };
 
-  const fetchLeadProjects = async (leadId) => {
-    setLoadingProjects(true);
-    try {
-      const res = await fetch(`/api/sales-leads/projects?leadId=${leadId}`);
-      const data = await res.json();
-      if (res.ok) {
-        setLeadProjects(data || []);
-      } else {
-        setLeadProjects([]);
-      }
-    } catch (error) {
-      console.error("Failed to fetch lead projects", error);
-      setLeadProjects([]);
-    } finally {
-      setLoadingProjects(false);
-    }
-  };
-
-  const handleDeleteLeadProject = (project) => {
+  const handleDeleteVisit = (visitId) => {
     showConfirm({
-      title: "Delete Project/Product?",
-      message: `Are you sure you want to delete "${project.CM_Product_Name}"?`,
+      title: "Delete Visit?",
+      message: "Are you sure you want to delete this visit record? This action cannot be undone.",
       confirmText: "Yes, Delete",
       type: "danger",
       onConfirm: async () => {
         try {
-          const res = await fetch("/api/sales-leads/projects?_method=DELETE", {
+          const res = await fetch("/api/sales-visits?_method=DELETE", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              CM_Lead_Project_ID: project.CM_Lead_Project_ID,
-              CM_Lead_ID: selectedLead.CM_Lead_ID,
-              CM_Updated_By: user?.CM_User_ID || user?.id
-            })
+            body: JSON.stringify({ CM_Visit_ID: visitId })
           });
           if (res.ok) {
-            toast.success("Project/Product deleted successfully");
-            fetchLeadProjects(selectedLead.CM_Lead_ID);
+            toast.success("Visit deleted successfully");
+            if (selectedLead) {
+              fetchLeadVisits(selectedLead.CM_Lead_ID);
+            }
             fetchLeads();
           } else {
-            toast.error("Failed to delete project/product");
+            toast.error("Failed to delete visit");
+          }
+        } catch (error) {
+          toast.error("An error occurred");
+        }
+      }
+    });
+  };
+
+  const openAddPaymentModal = (lead) => {
+    setSelectedLead(lead);
+    setSelectedPayment(null);
+    setPaymentFormData({
+      CM_Payment_Date: new Date().toISOString().split('T')[0],
+      CM_Amount: "",
+      CM_Payment_Type: "Advance",
+      CM_Payment_Mode: "Bank Transfer",
+      CM_Payment_Status: "Paid",
+      CM_Remarks: ""
+    });
+    setIsPaymentModalOpen(true);
+  };
+
+  const openEditPaymentModal = (p, lead) => {
+    setSelectedLead(lead);
+    setSelectedPayment(p);
+    setPaymentFormData({
+      CM_Payment_Date: p.CM_Payment_Date ? new Date(p.CM_Payment_Date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      CM_Amount: p.CM_Amount || "",
+      CM_Payment_Type: p.CM_Payment_Type || "Advance",
+      CM_Payment_Mode: p.CM_Payment_Mode || "Bank Transfer",
+      CM_Payment_Status: p.CM_Payment_Status || "Paid",
+      CM_Remarks: p.CM_Remarks || ""
+    });
+    setIsPaymentModalOpen(true);
+  };
+
+  const handlePaymentSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedLead) return;
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        ...paymentFormData,
+        CM_Lead_ID: selectedLead.CM_Lead_ID,
+        CM_Created_By: user?.CM_User_ID || user?.id,
+        CM_Updated_By: user?.CM_User_ID || user?.id
+      };
+      if (selectedPayment) {
+        payload.CM_Payment_ID = selectedPayment.CM_Payment_ID;
+      }
+      const url = selectedPayment ? "/api/sales-payments?_method=PUT" : "/api/sales-payments";
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        toast.success(selectedPayment ? "Payment updated successfully" : "Payment recorded successfully");
+        setIsPaymentModalOpen(false);
+        setSelectedPayment(null);
+        fetchLeadPayments(selectedLead.CM_Lead_ID);
+        fetchLeads();
+      } else {
+        const data = await res.json();
+        toast.error(data.error || "Failed to save payment");
+      }
+    } catch (error) {
+      toast.error("An error occurred");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeletePayment = (paymentId) => {
+    showConfirm({
+      title: "Delete Payment?",
+      message: "Are you sure you want to delete this payment record? This action cannot be undone.",
+      confirmText: "Yes, Delete",
+      type: "danger",
+      onConfirm: async () => {
+        try {
+          const res = await fetch("/api/sales-payments?_method=DELETE", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ CM_Payment_ID: paymentId })
+          });
+          if (res.ok) {
+            toast.success("Payment deleted successfully");
+            if (selectedLead) {
+              fetchLeadPayments(selectedLead.CM_Lead_ID);
+            }
+            fetchLeads();
+          } else {
+            toast.error("Failed to delete payment");
           }
         } catch (error) {
           toast.error("An error occurred");
@@ -509,8 +655,8 @@ export default function LeadsPage() {
   const renderDetailTabs = (lead) => {
     return (
       <div className="bg-gray-50 border border-gray-200 rounded-sm text-left" onClick={(e) => e.stopPropagation()}>
-        <div className="flex justify-between items-center border-b border-gray-200 mb-4 bg-white p-2 rounded-t-lg">
-          <div className="flex gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 mb-3 bg-white p-2 rounded-t-lg">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-6">
             <button
               onClick={() => setActiveTab('history')}
               className={`text-sm font-bold pb-2 border-b-2 transition-colors flex items-center gap-2 ${activeTab === 'history' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
@@ -543,7 +689,7 @@ export default function LeadsPage() {
           <div>
             {activeTab === 'history' && (
               <button
-                onClick={() => openAddVisitModal()}
+                onClick={() => openAddVisitModal(lead)}
                 className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded-sm hover:bg-blue-700 transition-all shadow-md font-medium text-sm"
               >
                 <Plus className="h-3 w-3" /> Add Visit
@@ -552,6 +698,7 @@ export default function LeadsPage() {
             {activeTab === 'projects' && (
               <button
                 onClick={() => {
+                  setSelectedLead(lead);
                   setSelectedLeadProject(null);
                   setIsLeadProjectModalOpen(true);
                 }}
@@ -562,7 +709,7 @@ export default function LeadsPage() {
             )}
             {activeTab === 'payments' && (
               <button
-                onClick={() => openAddPaymentModal()}
+                onClick={() => openAddPaymentModal(lead)}
                 className="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded-sm hover:bg-blue-700 transition-all shadow-md font-medium text-sm"
               >
                 <Plus className="h-3 w-3" /> Add Payment
@@ -586,17 +733,17 @@ export default function LeadsPage() {
                   <p className="text-sm text-gray-500 font-bold">No products or projects logged yet</p>
                 </div>
               ) : (
-                <div className="bg-white border border-gray-200 overflow-hidden shadow-sm rounded-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse table-fixed">
+                <div className="bg-white border border-gray-200 shadow-sm rounded-sm overflow-hidden">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full min-w-[650px] text-left border-collapse table-fixed">
                       <thead>
-                        <tr className="bg-[#eef2ff] text-blue-700">
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-12 text-center border border-slate-200">#</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-56 border border-slate-200">Product/Project</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-32 border border-slate-200">Amount</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Status</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-32 border border-slate-200">Proposal</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 text-center border border-slate-200">Actions</th>
+                        <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-10 text-center border border-slate-200">#</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-48 border border-slate-200">Product / Project Name</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-28 border border-slate-200">Amount</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-28 text-center border border-slate-200">Status</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-36 border border-slate-200">Proposal Doc</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-20 text-center border border-slate-200">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -638,7 +785,7 @@ export default function LeadsPage() {
                               )}
                             </td>
                             <td className="px-3 py-2 border border-slate-200" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex justify-center gap-1.5">
+                              <div className="flex justify-center items-center gap-1">
                                 <button
                                   onClick={() => {
                                     setSelectedLeadProject(p);
@@ -880,20 +1027,20 @@ export default function LeadsPage() {
                   <p className="text-sm text-gray-500 font-bold">No visits recorded yet</p>
                 </div>
               ) : (
-                <div className="bg-white border border-gray-200 overflow-hidden shadow-sm rounded-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse table-fixed">
+                <div className="bg-white border border-gray-200 shadow-sm rounded-sm overflow-hidden">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full min-w-[850px] text-left border-collapse table-fixed">
                       <thead>
-                        <tr className="bg-[#eef2ff] text-blue-700">
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-12 text-center border border-slate-200">#</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Visit Date</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-48 border border-slate-200">Purpose</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-48 border border-slate-200">Remarks</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 border border-slate-200">Executive</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Next Follow-up</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Status</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 border border-slate-200">Product</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 text-center border border-slate-200">Actions</th>
+                        <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-10 text-center border border-slate-200">#</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-24 border border-slate-200">Visit Date</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-36 border border-slate-200">Purpose</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-48 border border-slate-200">Remarks</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-28 border border-slate-200">Executive</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-24 border border-slate-200">Next Follow-up</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-28 text-center border border-slate-200">Status</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-28 text-center border border-slate-200">Product</th>
+                          <th className="px-2 py-2 text-[11px] sm:text-xs font-bold uppercase w-20 text-center border border-slate-200">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -902,38 +1049,36 @@ export default function LeadsPage() {
                             key={v.CM_Visit_ID}
                             className={`hover:bg-blue-50/30 transition-colors ${idx % 2 === 0 ? 'bg-[#f4f7ff]/50' : 'bg-white'}`}
                           >
-                            <td className="px-3 py-1.5 text-sm text-gray-500 text-center border border-slate-200 font-medium">{idx + 1}</td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <p className="font-bold text-gray-700">
+                            <td className="px-2 py-2 text-xs text-gray-500 text-center border border-slate-200 font-medium">{idx + 1}</td>
+                            <td className="px-2 py-2 border border-slate-200 text-xs">
+                              <p className="font-bold text-gray-700 whitespace-nowrap">
                                 {new Date(v.CM_Visit_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
                               </p>
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <p className="font-bold text-blue-700 whitespace-normal break-words">{v.CM_Purpose}</p>
+                            <td className="px-2 py-2 border border-slate-200 text-xs">
+                              <p className="font-bold text-[#A64D20] whitespace-normal break-words leading-tight">{v.CM_Purpose}</p>
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <p className="text-[12px] text-gray-600 mt-0.5 whitespace-normal break-words">{v.CM_Remarks || "No remarks recorded"}</p>
+                            <td className="px-2 py-2 border border-slate-200 text-xs">
+                              <p className="text-[11px] text-gray-600 whitespace-normal break-words leading-relaxed">{v.CM_Remarks || "No remarks recorded"}</p>
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm text-gray-600 font-semibold whitespace-nowrap">
+                            <td className="px-2 py-2 border border-slate-200 text-xs text-gray-700 font-semibold truncate" title={v.Executive_Name || "Unassigned"}>
                               {v.Executive_Name || "Unassigned"}
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
+                            <td className="px-2 py-2 border border-slate-200 text-xs">
                               {v.CM_Next_Followup_Date ? (
-                                <div className="flex flex-col gap-0.5">
-                                  <p className="font-bold text-amber-600">
-                                    {new Date(v.CM_Next_Followup_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
-                                  </p>
-                                </div>
+                                <p className="font-bold text-amber-600 whitespace-nowrap">
+                                  {new Date(v.CM_Next_Followup_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                                </p>
                               ) : <span className="text-gray-300">—</span>}
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <span className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${visitStatusColorsMap[v.CM_Visit_Status] || "bg-gray-100 text-gray-600 border-gray-200"}`}>
+                            <td className="px-2 py-2 border border-slate-200 text-xs text-center">
+                              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold border whitespace-nowrap inline-block ${visitStatusColorsMap[v.CM_Visit_Status] || "bg-gray-100 text-gray-600 border-gray-200"}`}>
                                 {v.CM_Visit_Status}
                               </span>
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200 text-sm">
+                            <td className="px-2 py-2 border border-slate-200 text-xs text-center">
                               {v.CM_Visit_Products ? (
-                                <div className="flex flex-wrap gap-1">
+                                <div className="flex flex-wrap gap-1 justify-center">
                                   {v.CM_Visit_Products
                                     .split(",")
                                     .map((product, index) => {
@@ -942,7 +1087,7 @@ export default function LeadsPage() {
                                       return (
                                         <span
                                           key={index}
-                                          className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${visitProductColorsMap[name] ||
+                                          className={`px-1.5 py-0.5 rounded text-[11px] font-bold border whitespace-nowrap inline-block ${visitProductColorsMap[name] ||
                                             "bg-gray-100 text-gray-600 border-gray-200"
                                             }`}
                                         >
@@ -955,21 +1100,21 @@ export default function LeadsPage() {
                                 <span className="text-gray-300">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-1.5 border border-slate-200" onClick={(e) => e.stopPropagation()}>
-                              <div className="flex justify-center gap-1.5">
+                            <td className="px-1.5 py-2 border border-slate-200 text-center" onClick={(e) => e.stopPropagation()}>
+                              <div className="flex justify-center items-center gap-1">
                                 <button
-                                  onClick={() => openEditVisitModal(v)}
-                                  className="w-7 h-7 flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white rounded-full transition-all hover:scale-105 shadow-sm"
+                                  onClick={() => openEditVisitModal(v, lead)}
+                                  className="w-6 h-6 flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white rounded-full transition-all hover:scale-105 shadow-xs"
                                   title="Edit"
                                 >
-                                  <Edit2 className="h-3.5 w-3.5" />
+                                  <Edit2 className="h-3 w-3" />
                                 </button>
                                 <button
                                   onClick={() => handleDeleteVisit(v.CM_Visit_ID)}
-                                  className="w-7 h-7 flex items-center justify-center bg-red-500 hover:bg-red-600 text-white rounded-full transition-all hover:scale-105 shadow-sm"
+                                  className="w-6 h-6 flex items-center justify-center bg-red-500 hover:bg-red-600 text-white rounded-full transition-all hover:scale-105 shadow-xs"
                                   title="Delete"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3 w-3" />
                                 </button>
                               </div>
                             </td>
@@ -996,18 +1141,18 @@ export default function LeadsPage() {
                   <p className="text-sm text-gray-500 font-bold">No payments recorded yet</p>
                 </div>
               ) : (
-                <div className="bg-white border border-gray-200 overflow-hidden shadow-sm rounded-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse table-fixed">
+                <div className="bg-white border border-gray-200 shadow-sm rounded-sm overflow-hidden">
+                  <div className="overflow-x-auto w-full">
+                    <table className="w-full min-w-[650px] text-left border-collapse table-fixed">
                       <thead>
-                        <tr className="bg-[#eef2ff] text-blue-700">
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-12 text-center border border-slate-200">#</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Date</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Amount</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-32 border border-slate-200">Type</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-28 border border-slate-200">Mode</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 border border-slate-200">Status</th>
-                          <th className="px-3 py-2.5 text-sm font-bold text-blue-700 uppercase w-24 text-center border border-slate-200">Actions</th>
+                        <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-10 text-center border border-slate-200">#</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-24 border border-slate-200">Date</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-24 border border-slate-200">Amount</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-28 border border-slate-200">Type</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-24 border border-slate-200">Mode</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-24 text-center border border-slate-200">Status</th>
+                          <th className="px-2 py-2 text-xs font-bold uppercase w-20 text-center border border-slate-200">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1019,19 +1164,18 @@ export default function LeadsPage() {
                             <td className="px-3 py-1.5 text-sm text-gray-500 text-center border border-slate-200 font-medium">{idx + 1}</td>
                             <td className="px-3 py-1.5 border border-slate-200 text-sm">
                               <p className="font-bold text-gray-700">
-                                {new Date(p.CM_Payment_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                {new Date(p.CM_Payment_Date).toLocaleDateString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric"
+                                })}
                               </p>
                             </td>
                             <td className="px-3 py-1.5 border border-slate-200 text-sm">
                               <p className="font-extrabold text-gray-900">₹{Number(p.CM_Amount).toLocaleString()}</p>
                             </td>
                             <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <span className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${p.CM_Payment_Type === "Advance" ? "bg-blue-100 text-blue-700 border-blue-200" :
-                                p.CM_Payment_Type === "Partial Payment" ? "bg-purple-100 text-purple-700 border-purple-200" :
-                                  p.CM_Payment_Type === "Final Payment" ? "bg-indigo-100 text-indigo-700 border-indigo-200" :
-                                    p.CM_Payment_Type === "Domain Payment" ? "bg-teal-100 text-teal-700 border-teal-200" :
-                                      "bg-gray-100 text-gray-600 border-gray-200"
-                                }`}>
+                              <span className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${p.CM_Payment_Type === "Advance" ? "bg-blue-100 text-[#A64D20] border-blue-200" : p.CM_Payment_Type === "Partial Payment" ? "bg-purple-100 text-purple-700 border-purple-200" : p.CM_Payment_Type === "Final Payment" ? "bg-indigo-100 text-indigo-700 border-indigo-200" : p.CM_Payment_Type === "Domain Payment" ? "bg-teal-100 text-teal-700 border-teal-200" : "bg-gray-100 text-gray-600 border-gray-200"}`}>
                                 {p.CM_Payment_Type}
                               </span>
                             </td>
@@ -1039,17 +1183,14 @@ export default function LeadsPage() {
                               {p.CM_Payment_Mode}
                             </td>
                             <td className="px-3 py-1.5 border border-slate-200 text-sm">
-                              <span className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${p.CM_Payment_Status === "Pending" ? "bg-amber-100 text-amber-700 border-amber-200" :
-                                p.CM_Payment_Status === "Paid" ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
-                                  "bg-red-100 text-red-700 border-red-200"
-                                }`}>
+                              <span className={`px-2 py-0.5 rounded text-[12px] font-bold border whitespace-nowrap ${p.CM_Payment_Status === "Pending" ? "bg-amber-100 text-amber-700 border-amber-200" : p.CM_Payment_Status === "Paid" ? "bg-emerald-100 text-emerald-700 border-emerald-200" : "bg-red-100 text-red-700 border-red-200"}`}>
                                 {p.CM_Payment_Status}
                               </span>
                             </td>
                             <td className="px-3 py-1.5 border border-slate-200" onClick={(e) => e.stopPropagation()}>
                               <div className="flex justify-center gap-1.5">
                                 <button
-                                  onClick={() => openEditPaymentModal(p)}
+                                  onClick={() => openEditPaymentModal(p, lead)}
                                   className="w-7 h-7 flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white rounded-full transition-all hover:scale-105 shadow-sm"
                                   title="Edit"
                                 >
@@ -1078,317 +1219,8 @@ export default function LeadsPage() {
     );
   };
 
-  const handleManageIndustrial = async (action, id = null) => {
-    if (!industrialInput.trim() && action !== 'DELETE') return toast.error("Industrial name required");
-    try {
-      const url = id ? `/api/sales-industrial?_method=${action}` : '/api/sales-industrial';
-      const payload = { entity: 'industrial', CM_Industrial_Name: industrialInput, CM_Created_By: user?.CM_User_ID || user?.id, CM_Updated_By: user?.CM_User_ID || user?.id, ...(id && { CM_Industrial_ID: id }) };
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (res.ok) {
-        toast.success(`Industrial ${action === 'DELETE' ? 'deleted' : action === 'PUT' ? 'updated' : 'added'}`);
-        setIndustrialInput(""); setIsAddingIndustrial(false); setIsEditingIndustrial(false);
-        fetchIndustrials();
-        if (action === 'DELETE') { setFormData({ ...formData, CM_Industrial_ID: "", CM_Category_ID: "", CM_Subcategory_ID: "" }); setCategories([]); setSubcategories([]); }
-      } else { toast.error((await res.json()).error || "Operation failed"); }
-    } catch (error) { toast.error("An error occurred"); }
-  };
-
-  const handleManageCategory = async (action, id = null) => {
-    if (!formData.CM_Industrial_ID && action !== 'DELETE') return toast.error("Select an Industrial first");
-    if (!categoryInput.trim() && action !== 'DELETE') return toast.error("Category name required");
-    try {
-      const url = id ? `/api/sales-industrial?_method=${action}` : '/api/sales-industrial';
-      const payload = { entity: 'category', CM_Category_Name: categoryInput, CM_Industrial_ID: formData.CM_Industrial_ID, CM_Created_By: user?.CM_User_ID || user?.id, CM_Updated_By: user?.CM_User_ID || user?.id, ...(id && { CM_Category_ID: id }) };
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (res.ok) {
-        toast.success(`Category ${action === 'DELETE' ? 'deleted' : action === 'PUT' ? 'updated' : 'added'}`);
-        setCategoryInput(""); setIsAddingCategory(false); setIsEditingCategory(false);
-        fetchCategories(formData.CM_Industrial_ID);
-        if (action === 'DELETE') { setFormData({ ...formData, CM_Category_ID: "", CM_Subcategory_ID: "" }); setSubcategories([]); }
-      } else { toast.error((await res.json()).error || "Operation failed"); }
-    } catch (error) { toast.error("An error occurred"); }
-  };
-
-  const handleManageSubcategory = async (action, id = null) => {
-    if (!formData.CM_Category_ID && action !== 'DELETE') return toast.error("Select a Category first");
-    if (!subcategoryInput.trim() && action !== 'DELETE') return toast.error("Subcategory name required");
-    try {
-      const url = id ? `/api/sales-industrial?_method=${action}` : '/api/sales-industrial';
-      const payload = { entity: 'subcategory', CM_Subcategory_Name: subcategoryInput, CM_Category_ID: formData.CM_Category_ID, CM_Created_By: user?.CM_User_ID || user?.id, CM_Updated_By: user?.CM_User_ID || user?.id, ...(id && { CM_Subcategory_ID: id }) };
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (res.ok) {
-        toast.success(`Subcategory ${action === 'DELETE' ? 'deleted' : action === 'PUT' ? 'updated' : 'added'}`);
-        setSubcategoryInput(""); setIsAddingSubcategory(false); setIsEditingSubcategory(false);
-        fetchSubcategories(formData.CM_Category_ID);
-        if (action === 'DELETE') { setFormData({ ...formData, CM_Subcategory_ID: "" }); }
-      } else { toast.error((await res.json()).error || "Operation failed"); }
-    } catch (error) { toast.error("An error occurred"); }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      const method = selectedLead ? "PUT" : "POST";
-      const url = selectedLead ? `/api/sales-leads?_method=PUT` : "/api/sales-leads";
-      const payload = {
-        ...formData,
-        CM_Created_By: user?.CM_User_ID || user?.id,
-        CM_Updated_By: user?.CM_User_ID || user?.id
-      };
-
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        toast.success(selectedLead ? "Lead updated successfully" : "Lead created successfully");
-        setIsModalOpen(false);
-        fetchLeads();
-      } else {
-        const error = await res.json();
-        toast.error(error.error || "Operation failed");
-      }
-    } catch (error) {
-      toast.error("An error occurred");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleDelete = (leadId) => {
-    showConfirm({
-      title: "Delete Lead?",
-      message: "Are you sure you want to delete this lead? This action cannot be undone.",
-      confirmText: "Yes, Delete Lead",
-      type: "danger",
-      onConfirm: async () => {
-        try {
-          const res = await fetch(`/api/sales-leads?_method=DELETE`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ CM_Lead_ID: leadId, CM_Updated_By: user?.CM_User_ID || user?.id })
-          });
-          if (res.ok) {
-            toast.success("Lead deleted");
-            fetchLeads();
-          }
-        } catch (error) {
-          toast.error("Failed to delete");
-        }
-      }
-    });
-  };
-
-  const handleConvert = async () => {
-    if (!selectedLead) return;
-    setIsSubmitting(true);
-    try {
-      const res = await fetch("/api/sales-conversion", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          CM_Lead_ID: selectedLead.CM_Lead_ID,
-          CM_Converted_By: user?.CM_User_ID || user?.id,
-          CM_Remarks: conversionRemarks
-        })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast.success("Lead converted to project successfully!");
-        setIsConvertModalOpen(false);
-        setIsDetailOpen(false);
-        fetchLeads();
-        // Option: Redirect to project dashboard
-        // window.location.href = `/projects/${data.CM_Project_ID}`;
-      } else {
-        toast.error(data.error || "Conversion failed");
-      }
-    } catch (error) {
-      toast.error("An error occurred");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const openAddVisitModal = () => {
-    setVisitFormData({
-      CM_Lead_ID: selectedLead?.CM_Lead_ID || "",
-      CM_Sales_Executive_ID: user?.CM_User_ID || user?.id || "",
-      CM_Visit_Date: new Date().toISOString().split('T')[0],
-      CM_Purpose: "",
-      CM_Product_Discussed: "",
-      CM_Scope_Given: "No",
-      CM_Demo_Given: "No",
-      CM_Proposal_Value: "",
-      CM_GST_Type: "Exclusive",
-      CM_Scope_Alteration: "",
-      CM_Value_Alteration: "",
-      CM_Further_Enhancement: "",
-      CM_Issues_Raised: "",
-      CM_Project_Handed_Over: "No",
-      CM_Trial_Version_Given: "No",
-      CM_Next_Followup_Date: "",
-      CM_Next_Followup_Time: "",
-      CM_Visit_Status: "Follow-up Needed",
-      CM_Remarks: "",
-      CM_Images: []
-    });
-    setSelectedVisit(null);
-    setIsVisitModalOpen(true);
-  };
-
-  const openEditVisitModal = (visit) => {
-    setVisitFormData({
-      ...visit,
-      CM_Visit_Date: visit.CM_Visit_Date ? new Date(visit.CM_Visit_Date).toISOString().split('T')[0] : "",
-      CM_Next_Followup_Date: visit.CM_Next_Followup_Date ? new Date(visit.CM_Next_Followup_Date).toISOString().split('T')[0] : ""
-    });
-    setSelectedVisit(visit);
-    setIsVisitModalOpen(true);
-  };
-
-  const handleDeleteVisit = (visitId) => {
-    showConfirm({
-      title: "Delete Visit Record?",
-      message: "Are you sure you want to delete this visit record?",
-      confirmText: "Yes, Delete Visit",
-      type: "danger",
-      onConfirm: async () => {
-        try {
-          const res = await fetch(`/api/sales-visits?_method=DELETE`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ CM_Visit_ID: visitId, CM_Updated_By: user?.CM_User_ID || user?.id })
-          });
-          if (res.ok) {
-            toast.success("Visit deleted");
-            fetchLeadVisits(selectedLead.CM_Lead_ID);
-            fetchLeads();
-          } else {
-            toast.error("Failed to delete visit");
-          }
-        } catch (error) {
-          toast.error("An error occurred");
-        }
-      }
-    });
-  };
-
-  const handleVisitSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      const url = selectedVisit ? `/api/sales-visits?_method=PUT` : "/api/sales-visits";
-      const payload = {
-        ...visitFormData,
-        CM_Created_By: user?.CM_User_ID || user?.id,
-        CM_Updated_By: user?.CM_User_ID || user?.id
-      };
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        toast.success(selectedVisit ? "Visit updated successfully" : "Visit logged successfully");
-        setIsVisitModalOpen(false);
-        fetchLeadVisits(selectedLead.CM_Lead_ID);
-        fetchLeads();
-      } else {
-        const data = await res.json();
-        toast.error(data.error || "Operation failed");
-      }
-    } catch (error) {
-      toast.error("An error occurred");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const openAddPaymentModal = () => {
-    setPaymentFormData({
-      CM_Lead_ID: selectedLead?.CM_Lead_ID || "",
-      CM_Payment_Date: new Date().toISOString().split('T')[0],
-      CM_Amount: "",
-      CM_Payment_Type: "Advance",
-      CM_Payment_Mode: "Bank Transfer",
-      CM_Payment_Status: "Paid",
-      CM_Remarks: ""
-    });
-    setSelectedPayment(null);
-    setIsPaymentModalOpen(true);
-  };
-
-  const openEditPaymentModal = (payment) => {
-    setPaymentFormData({
-      ...payment,
-      CM_Payment_Date: payment.CM_Payment_Date ? new Date(payment.CM_Payment_Date).toISOString().split('T')[0] : ""
-    });
-    setSelectedPayment(payment);
-    setIsPaymentModalOpen(true);
-  };
-
-  const handleDeletePayment = (paymentId) => {
-    showConfirm({
-      title: "Delete Payment Record?",
-      message: "Are you sure you want to delete this payment record?",
-      confirmText: "Yes, Delete Payment",
-      type: "danger",
-      onConfirm: async () => {
-        try {
-          const res = await fetch(`/api/sales-payments?_method=DELETE`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ CM_Payment_ID: paymentId, CM_Updated_By: user?.CM_User_ID || user?.id })
-          });
-          if (res.ok) {
-            toast.success("Payment deleted");
-            fetchLeadPayments(selectedLead.CM_Lead_ID);
-          } else {
-            toast.error("Failed to delete payment");
-          }
-        } catch (error) {
-          toast.error("An error occurred");
-        }
-      }
-    });
-  };
-
-  const handlePaymentSubmit = async (e) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    try {
-      const url = selectedPayment ? `/api/sales-payments?_method=PUT` : "/api/sales-payments";
-      const payload = {
-        ...paymentFormData,
-        CM_Created_By: user?.CM_User_ID || user?.id,
-        CM_Updated_By: user?.CM_User_ID || user?.id
-      };
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        toast.success(selectedPayment ? "Payment updated successfully" : "Payment logged successfully");
-        setIsPaymentModalOpen(false);
-        fetchLeadPayments(selectedLead.CM_Lead_ID);
-      } else {
-        const data = await res.json();
-        toast.error(data.error || "Operation failed");
-      }
-    } catch (error) {
-      toast.error("An error occurred");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const exportToExcel = () => {
-    const ws = XLSX.utils.json_to_sheet(leads.map(l => ({
+    const ws = XLSX.utils.json_to_sheet(leads.map((l) => ({
       "Lead ID": l.CM_Lead_ID,
       "Client Name": l.CM_Client_Name,
       "Company": l.CM_Company_Name,
@@ -1406,254 +1238,191 @@ export default function LeadsPage() {
 
   const totalPages = Math.ceil(total / limit);
 
+
   return (
-    <div className="p-2 md:p-2 h-[calc(100vh-16px)] flex flex-col justify-between space-y-3 overflow-hidden text-gray-800">
-      <div className="flex flex-col flex-1 min-h-0 space-y-3">
-        {/* Header Section */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-              <Target className="h-7 w-7 text-indigo-600" />
-              Lead Management
-            </h1>
-            <p className="text-sm text-gray-500">Track and manage your sales pipeline efficiently</p>
+    <div className="flex flex-col h-[100dvh] bg-white overflow-hidden text-slate-800">
+      {/* Ribbon / Top Toolbar */}
+      <div className="bg-white border-b border-slate-300 p-2 sm:p-2.5 shadow-2xs shrink-0 flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5">
+        {/* Title & Actions Row */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 pl-1">
+            <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-sm border border-indigo-100 shrink-0">
+              <Target className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 leading-tight">Lead Management</h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block">Track and manage your sales pipeline efficiently</p>
+            </div>
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex items-center gap-1.5">
             <button
               onClick={exportToExcel}
-              className="flex items-center gap-2 px-4 py-1.5 bg-white border border-green-600 text-green-700 rounded-sm hover:bg-green-50 transition-all shadow-sm font-medium"
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Export to Excel"
             >
-              <Download className="h-4 w-4" /> Export
+              <Download className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Export</span>
             </button>
             <button
               onClick={openAddModal}
-              className="flex items-center gap-2 px-4 py-1.5 bg-gray-300 text-gray-800 rounded-sm hover:bg-gray-400 transition-all shadow-md font-medium"
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Add New Lead"
             >
-              <Plus className="h-4 w-4" /> Add Lead
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Lead</span>
             </button>
           </div>
         </div>
 
-        {/* Stats Cards for Leads */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 !-mt-2">
-          {[
-            {
-              label: "Total Leads",
-              value: statusFilter ? total : (summaryStats.total || total),
-              icon: Target,
-              color: "text-blue-600",
-              bg: "bg-blue-50",
-              border: "border-blue-500",
-              onClick: () => { setStatusFilter(""); setPage(1); }
-            },
-            {
-              label: "New Leads",
-              value: statusFilter === "New Lead"
-                ? total
-                : (statusFilter ? leads.filter(l => l.CM_Lead_Status === "New Lead").length : (summaryStats.newLead ?? leads.filter(l => l.CM_Lead_Status === "New Lead").length)),
-              icon: Star,
-              color: "text-indigo-600",
-              bg: "bg-indigo-50",
-              border: "border-indigo-500",
-              onClick: () => { setStatusFilter("New Lead"); setPage(1); }
-            },
-            {
-              label: "Converted",
-              value: statusFilter === "Converted"
-                ? total
-                : (statusFilter ? leads.filter(l => l.CM_Lead_Status === "Converted" || l.CM_Followup_Status === "Converted" || l.Last_Visit_Status === "Converted").length : (summaryStats.converted ?? leads.filter(l => l.CM_Lead_Status === "Converted" || l.CM_Followup_Status === "Converted" || l.Last_Visit_Status === "Converted").length)),
-              icon: CheckCircle2,
-              color: "text-emerald-600",
-              bg: "bg-emerald-50",
-              border: "border-emerald-500",
-              onClick: () => { setStatusFilter("Converted"); setPage(1); }
-            },
-            {
-              label: "Proposal Sent",
-              value: statusFilter === "Proposal Sent"
-                ? total
-                : (statusFilter ? leads.filter(l => l.CM_Lead_Status === "Proposal Sent" || l.CM_Followup_Status === "Proposal Sent" || l.Had_Proposal_Sent === 1 || l.Last_Visit_Status === "Proposal Sent").length : (summaryStats.proposalSent ?? leads.filter(l => l.CM_Lead_Status === "Proposal Sent" || l.CM_Followup_Status === "Proposal Sent" || l.Had_Proposal_Sent === 1 || l.Last_Visit_Status === "Proposal Sent").length)),
-              icon: Clock,
-              color: "text-amber-600",
-              bg: "bg-amber-50",
-              border: "border-amber-500",
-              onClick: () => { setStatusFilter("Proposal Sent"); setPage(1); }
-            },
-            {
-              label: "Not Interested",
-              value: ["Rejected", "Not Interested"].includes(statusFilter)
-                ? total
-                : (statusFilter ? leads.filter(l => ["Rejected", "Not Interested"].includes(l.CM_Lead_Status) || ["Rejected", "Not Interested"].includes(l.CM_Followup_Status) || l.Had_Not_Interested === 1 || ["Rejected", "Not Interested"].includes(l.Last_Visit_Status)).length : (summaryStats.notInterested ?? leads.filter(l => ["Rejected", "Not Interested"].includes(l.CM_Lead_Status) || ["Rejected", "Not Interested"].includes(l.CM_Followup_Status) || l.Had_Not_Interested === 1 || ["Rejected", "Not Interested"].includes(l.Last_Visit_Status)).length)),
-              icon: AlertCircle,
-              color: "text-red-600",
-              bg: "bg-red-50",
-              border: "border-red-500",
-              onClick: () => { setStatusFilter("Not Interested"); setPage(1); }
-            },
-          ].map((s, i) => (
-            <div key={i} onClick={s.onClick} className={`px-2 py-1.5 rounded-sm text-gray-800 border-l-4 ${s.border} ${s.bg} shadow-sm transition-transform hover:scale-[1.02] cursor-pointer`}>
-              <p className="text-[12px] font-bold text-gray-700 uppercase tracking-widest mb-0.5">{s.label}</p>
-              <div className="flex items-center justify-between">
-                <p className={`text-lg font-black ${s.color}`}>{s.value}</p>
-                <s.icon className={`h-4 w-4 ${s.color} opacity-40`} />
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Filters Card */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 p-2 items-end text-gray-800 w-full overflow-visible pb-3 sticky top-0 z-20 border-b px-2 !-mt-3">
-          <form onSubmit={handleSearch} className="w-full">
-            <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Search</label>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Name, company, phone..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 focus:border-transparent transition-all outline-none h-9"
-              />
-            </div>
-          </form>
-
-          <div className="w-full">
-            <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Status</label>
+        {/* Filter Controls Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Search + Executive + Status pill */}
+          <div className="flex items-center bg-slate-50 px-2 py-1.5 rounded-xs border border-slate-300 shrink-0">
+            <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search name, phone..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  handleSearch(e);
+                }
+              }}
+              className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-24 sm:w-36 placeholder-slate-400"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch("");
+                  setDebouncedSearch("");
+                  if (page !== 1) setPage(1);
+                  else fetchLeads("");
+                }}
+                className="text-slate-400 hover:text-slate-600 ml-1 shrink-0"
+                title="Clear search"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              value={execFilter}
+              onChange={(e) => { setExecFilter(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[105px] truncate"
+            >
+              <option value="">All Executives</option>
+              {executives.map(e => <option key={e.CM_User_ID} value={e.CM_User_ID}>{e.CM_Full_Name}</option>)}
+            </select>
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
             <select
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-              className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none h-9"
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[95px] truncate"
             >
               <option value="">All Statuses</option>
               {visitStatusOptions.map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
-          <div className="w-full">
-            <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Sales Executive</label>
-            <select
-              value={execFilter}
-              onChange={(e) => { setExecFilter(e.target.value); setPage(1); }}
-              className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none h-9"
-            >
-              <option value="">All Executives</option>
-              {executives.map(e => <option key={e.CM_User_ID} value={e.CM_User_ID}>{e.CM_Full_Name}</option>)}
-            </select>
-          </div>
-
-          {/* Today / Yesterday Quick Filters (Visible by Default next to Sales Executive) */}
-          <div className="flex flex-col gap-1 w-full">
-            <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Quick Filter</label>
-            <div className="grid grid-cols-2 gap-2 w-full">
+          {/* Date Range Picker */}
+          <div className="flex items-center bg-slate-50 px-2 py-1.5 rounded-xs border border-slate-300 shrink-0 gap-1.5">
+            <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => { setFromDate(e.target.value); setDateQuickFilter(""); }}
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
+            />
+            <span className="text-slate-400 text-[11px] font-medium">to</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => { setToDate(e.target.value); setDateQuickFilter(""); }}
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
+            />
+            {(fromDate || toDate) && (
               <button
                 type="button"
-                onClick={() => {
-                  const today = new Date();
-                  const todayStr = today.toISOString().split('T')[0];
-                  setFromDate(todayStr);
-                  setToDate(todayStr);
-                  setDateQuickFilter('today');
-                  setPage(1);
-                }}
-                className={`px-2 py-1.5 text-sm font-bold rounded-sm border transition-all h-9 flex-shrink-0 flex-1 sm:flex-none ${dateQuickFilter === 'today'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-md shadow-blue-200'
-                  : 'bg-white text-gray-600 border-gray-300 hover:bg-blue-50 hover:border-blue-400 hover:text-blue-600'
-                  }`}
+                onClick={() => { setFromDate(""); setToDate(""); setDateQuickFilter(""); }}
+                className="text-[10px] text-rose-600 font-bold hover:bg-rose-100 px-1 py-0.5 rounded transition-colors ml-0.5"
+                title="Clear date range"
               >
-                Today
+                CLEAR
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const yesterday = new Date();
-                  yesterday.setDate(yesterday.getDate() - 1);
-                  const yesterdayStr = yesterday.toISOString().split('T')[0];
-                  setFromDate(yesterdayStr);
-                  setToDate(yesterdayStr);
-                  setDateQuickFilter('yesterday');
-                  setPage(1);
-                }}
-                className={`px-2 py-1.5 text-sm font-bold rounded-sm border transition-all h-9 flex-shrink-0 flex-1 sm:flex-none ${dateQuickFilter === 'yesterday'
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-200'
-                  : 'bg-white text-gray-600 border-gray-300 hover:bg-indigo-50 hover:border-indigo-400 hover:text-indigo-600'
-                  }`}
-              >
-                Y'day
-              </button>
-            </div>
+            )}
           </div>
 
-          {/* Compact Toggle Button */}
-          <div className="w-full">
+          {/* Quick Date Presets */}
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setIsFiltersExpanded(!isFiltersExpanded)}
-              className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-sm hover:bg-indigo-100 transition-all font-semibold h-9 text-sm"
+              onClick={() => {
+                const today = new Date();
+                const todayStr = today.toISOString().split('T')[0];
+                setFromDate(todayStr);
+                setToDate(todayStr);
+                setDateQuickFilter('today');
+                setPage(1);
+              }}
+              className={`h-7 px-2.5 text-[11px] font-bold rounded-xs border transition-colors ${
+                dateQuickFilter === 'today'
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
             >
-              <Filter className="h-3.5 w-3.5" />
-              {isFiltersExpanded ? "Less" : "More"}
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const yesterday = new Date();
+                yesterday.setDate(yesterday.getDate() - 1);
+                const yesterdayStr = yesterday.toISOString().split('T')[0];
+                setFromDate(yesterdayStr);
+                setToDate(yesterdayStr);
+                setDateQuickFilter('yesterday');
+                setPage(1);
+              }}
+              className={`h-7 px-2.5 text-[11px] font-bold rounded-xs border transition-colors ${
+                dateQuickFilter === 'yesterday'
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Y'day
             </button>
           </div>
 
-          {isFiltersExpanded && (
-            <>
-              <div className="w-full">
-                <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Industrial</label>
-                <select
-                  value={industrialFilter}
-                  onChange={(e) => {
-                    setIndustrialFilter(e.target.value);
-                    setCategoryFilter("");
-                    setPage(1);
-                  }}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none h-9"
-                >
-                  <option value="">All Industrials</option>
-                  {industrials.map(i => <option key={i.CM_Industrial_ID} value={i.CM_Industrial_ID}>{i.CM_Industrial_Name}</option>)}
-                </select>
-              </div>
+          {/* Industry & Category Dropdowns */}
+          <div className="flex items-center gap-1 shrink-0">
+            <select
+              value={industrialFilter}
+              onChange={(e) => {
+                setIndustrialFilter(e.target.value);
+                setCategoryFilter("");
+                setPage(1);
+              }}
+              className="h-7 px-2 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 rounded-xs outline-none max-w-[110px] truncate"
+            >
+              <option value="">All Industries</option>
+              {industrials.map(i => <option key={i.CM_Industrial_ID} value={i.CM_Industrial_ID}>{i.CM_Industrial_Name}</option>)}
+            </select>
 
-              <div className="w-full">
-                <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">Category</label>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none h-9"
-                >
-                  <option value="">All Categories</option>
-                  {filterCategories.map(c => (
-                    <option key={c.CM_Category_ID} value={c.CM_Category_ID}>{c.CM_Category_Name}</option>
-                  ))}
-                </select>
-              </div>
+            <select
+              value={categoryFilter}
+              onChange={(e) => { setCategoryFilter(e.target.value); setPage(1); }}
+              className="h-7 px-2 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 rounded-xs outline-none max-w-[110px] truncate"
+            >
+              <option value="">All Categories</option>
+              {filterCategories.map(c => (
+                <option key={c.CM_Category_ID} value={c.CM_Category_ID}>{c.CM_Category_Name}</option>
+              ))}
+            </select>
 
-              <div className="w-full">
-                <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">From Date</label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => { setFromDate(e.target.value); setDateQuickFilter(""); }}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-sm h-9"
-                />
-              </div>
-
-              {/* To Date */}
-              <div className="flex-1">
-                <label className="block text-sm font-semibold text-gray-500 uppercase mb-1">
-                  To Date
-                </label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => {
-                    setToDate(e.target.value);
-                    setDateQuickFilter("");
-                  }}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-sm h-9"
-                />
-              </div>
-
-              {/* Reset Button */}
+            {(search || statusFilter || execFilter || industrialFilter || categoryFilter || fromDate || toDate) && (
               <button
                 type="button"
                 onClick={() => {
@@ -1666,43 +1435,179 @@ export default function LeadsPage() {
                   setDateQuickFilter("");
                   setFromDate("");
                   setToDate("");
-                  if (page !== 1) {
-                    setPage(1);
-                  } else {
-                    fetchLeads("");
-                  }
+                  if (page !== 1) setPage(1);
+                  else fetchLeads("");
                 }}
-                className="flex items-center justify-center w-9 h-9 text-white bg-gray-600 hover:bg-gray-700 rounded-sm shadow-sm transition-all mb-[1px]"
+                className="h-7 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xs transition-colors"
                 title="Reset Filters"
               >
-                <FiRotateCcw size={18} />
+                Reset
               </button>
-            </>
-          )}
+            )}
+          </div>
         </div>
+      </div>
 
-        {/* Content Section: Table (Desktop) & Grid (Mobile) */}
-        <div className="flex-1 min-h-0 flex flex-col !-mt-2">
-          {/* Desktop View (Table) */}
-          <div className="hidden lg:flex bg-white border border-gray-200 overflow-hidden shadow-sm rounded-sm flex-col flex-1 min-h-0">
-            <div className="overflow-auto flex-1 min-h-0">
-              <table className="w-full min-w-[1100px] text-left border-collapse table-fixed">
+      {/* Status Tabs (Like Sales Report design) */}
+      <div className="flex items-end bg-white border-b border-slate-300 overflow-x-auto scrollbar-none shrink-0 px-2 pt-1 gap-1 mb-1">
+        {[
+          { label: "Total Leads", count: summaryStats.total || total, filterVal: "" },
+          { label: "New Leads", count: summaryStats.newLead ?? leads.filter(l => l.CM_Lead_Status === "New Lead").length, filterVal: "New Lead" },
+          { label: "Converted", count: summaryStats.converted ?? leads.filter(l => l.CM_Lead_Status === "Converted" || l.CM_Followup_Status === "Converted").length, filterVal: "Converted" },
+          { label: "Proposal Sent", count: summaryStats.proposalSent ?? leads.filter(l => l.CM_Lead_Status === "Proposal Sent" || l.CM_Followup_Status === "Proposal Sent").length, filterVal: "Proposal Sent" },
+          { label: "Not Interested", count: summaryStats.notInterested ?? leads.filter(l => ["Rejected", "Not Interested"].includes(l.CM_Lead_Status)).length, filterVal: "Not Interested" },
+        ].map((tab, idx) => (
+          <button
+            key={idx}
+            onClick={() => { setMainView("leads"); setStatusFilter(tab.filterVal); setPage(1); }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              mainView === "leads" && statusFilter === tab.filterVal
+                ? "border-blue-600 text-[#A64D20] bg-blue-50/60"
+                : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              mainView === "leads" && statusFilter === tab.filterVal ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+            }`}>
+              {tab.count}
+            </span>
+          </button>
+        ))}
+
+        <button
+          onClick={() => { setMainView("followup_days"); setStatusFilter(""); setPage(1); }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            mainView === "followup_days"
+              ? "border-[#A64D20] text-[#A64D20] bg-[#fff7fa]"
+              : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+          }`}
+        >
+          <Clock className="h-3.5 w-3.5" />
+          <span>Follow-up Days</span>
+          <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+            mainView === "followup_days" ? "bg-[#A64D20] text-white" : "bg-slate-200 text-slate-700"
+          }`}>
+            {summaryStats.total || total}
+          </span>
+        </button>
+      </div>
+
+      {/* Main Table Content */}
+      <div className="flex-1 p-1 overflow-auto bg-white shadow-2xs rounded-xs min-h-0">
+        {mainView === "followup_days" ? (
+          <table className="w-full min-w-[980px] text-left border-collapse">
+            <thead className="sticky top-0 z-20 bg-slate-100 shadow-[0_1px_0_0_#cbd5e1] ring-1 ring-slate-300">
+              <tr>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center w-10">#</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Client / Company</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Executive</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Lead Created</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Last Follow-up</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Follow-up Days</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Status</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-right">Payments</th>
+                <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center w-20">Action</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white text-[11px]">
+              {loading ? (
+                <tr><td colSpan="9" className="px-6 py-12 text-center border border-slate-300"><LoadingState fullscreen={false} message="Loading follow-up days..." /></td></tr>
+              ) : leads.length === 0 ? (
+                <tr><td colSpan="9" className="px-6 py-6 text-center text-slate-500 border border-slate-300">No leads found</td></tr>
+              ) : (
+                leads.map((lead, idx) => {
+                  const spanDays = Number(lead.followup_span_days ?? 0);
+                  const visitCount = Number(lead.visit_count || 0);
+                  const visitDays = Number(lead.followup_visit_days || 0);
+                  const paid = Number(lead.total_paid || 0);
+                  const pending = Number(lead.total_pending || 0);
+
+                  return (
+                    <tr
+                      key={lead.CM_Lead_ID}
+                      onClick={() => openFollowupModal(lead)}
+                      className="hover:bg-[#fff7fa]/70 even:bg-slate-50 transition-colors cursor-pointer group"
+                    >
+                      <td className="px-2 py-1.5 text-center text-slate-400 font-mono border border-slate-300">
+                        {(page - 1) * limit + idx + 1}
+                      </td>
+                      <td className="px-2 py-1.5 border border-slate-300">
+                        <p className="font-bold text-slate-900 group-hover:text-[#A64D20] transition-colors">
+                          {lead.CM_Client_Name}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {lead.CM_Company_Name || "Individual"}{lead.CM_Phone ? ` • ${lead.CM_Phone}` : ""}
+                        </p>
+                      </td>
+                      <td className="px-2 py-1.5 font-semibold text-slate-700 border border-slate-300">
+                        {lead.Executive_Name || "Unassigned"}
+                      </td>
+                      <td className="px-2 py-1.5 text-center text-slate-700 border border-slate-300 whitespace-nowrap">
+                        {formatFollowUpDate(lead.CM_Created_At)}
+                      </td>
+                      <td className="px-2 py-1.5 text-center text-slate-700 border border-slate-300 whitespace-nowrap">
+                        {lead.last_visit_date ? formatFollowUpDate(lead.last_visit_date) : "—"}
+                      </td>
+                      <td className="px-2 py-1.5 text-center border border-slate-300">
+                        <div className="inline-flex flex-col items-center gap-0.5">
+                          <span className="px-2 py-0.5 rounded bg-amber-50 text-[#A64D20] border border-amber-200 font-extrabold text-[11px] whitespace-nowrap">
+                            {spanDays} {spanDays === 1 ? "Day" : "Days"}
+                          </span>
+                          <span className="text-[9.5px] text-slate-500 font-medium whitespace-nowrap">
+                            {visitCount} {visitCount === 1 ? "visit" : "visits"} ({visitDays} {visitDays === 1 ? "day" : "days"})
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-2 py-1.5 text-center border border-slate-300 whitespace-nowrap">
+                        <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase border ${STATUS_COLORS[lead.CM_Lead_Status] || "bg-slate-100 text-slate-600 border-slate-300"}`}>
+                          {lead.CM_Lead_Status || "New Lead"}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 text-right border border-slate-300 whitespace-nowrap">
+                        {paid > 0 && (
+                          <div className="font-bold text-emerald-700">₹{paid.toLocaleString("en-IN")} Paid</div>
+                        )}
+                        {pending > 0 && (
+                          <div className="text-[10px] font-semibold text-amber-700">₹{pending.toLocaleString("en-IN")} Pending</div>
+                        )}
+                        {paid === 0 && pending === 0 && (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-1.5 text-center border border-slate-300" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => openFollowupModal(lead)}
+                          className="px-2 py-0.5 text-[10px] font-bold text-[#A64D20] hover:bg-[#fff7fa] border border-slate-300 rounded-xs transition-colors cursor-pointer"
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        ) : (
+        <table className="w-full min-w-[1100px] text-left border-collapse table-fixed">
                 <thead className="sticky top-0 z-10 shadow-sm">
-                  <tr className="bg-[#eef2ff] text-blue-700">
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-12 text-center border border-slate-200 text-blue-700">#</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-32 border border-slate-200 text-blue-700">Client / Company</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-20 border border-slate-200 text-blue-700">Contact No</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-32 border border-slate-200 text-blue-700">Industrial </th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-32 border border-slate-200 text-blue-700">Requirement</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-20 border border-slate-200 text-blue-700">Next Follow-up</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-blue-700">Status</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-blue-700">Follow-up Status</th>
-                    <th className="px-2 py-2 text-[12px] font-bold uppercase w-28 text-center border border-slate-200 text-blue-700">Actions</th>
+                  <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-10 text-center border border-slate-200 text-[#A64D20]">#</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[17%] border border-slate-200 text-[#A64D20]">Client / Company</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[11%] border border-slate-200 text-[#A64D20]">Contact No</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[14%] border border-slate-200 text-[#A64D20]">Industrial </th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[13%] border border-slate-200 text-[#A64D20]">Requirement</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[12%] border border-slate-200 text-[#A64D20]">Next Follow-up</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[10%] text-center border border-slate-200 text-[#A64D20]">Status</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[11%] text-center border border-slate-200 text-[#A64D20]">Follow-up Status</th>
+                    <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[12%] min-w-[92px] text-center border border-slate-200 text-[#A64D20]">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td colSpan="9" className="px-6 py-12 text-center border border-slate-200"><Loader2 className="h-8 w-8 animate-spin text-blue-500 mx-auto" /></td></tr>
+                    <tr><td colSpan="9" className="px-6 py-12 text-center border border-slate-200"><LoadingState fullscreen={false} message="Loading leads..." /></td></tr>
                   ) : leads.length === 0 ? (
                     <tr><td colSpan="9" className="px-6 py-2 text-center text-gray-500 border border-slate-200">No leads found</td></tr>
                   ) : (
@@ -1733,7 +1638,7 @@ export default function LeadsPage() {
                               <td className="px-2 py-2 border border-slate-200">
                                 <div>
                                   <div className="flex justify-between items-start gap-1">
-                                    <p className="text-sm font-bold text-gray-900 truncate max-w-[180px]">{lead.CM_Client_Name}</p>
+                                    <p className="text-sm font-bold text-gray-900 truncate max-w-full">{lead.CM_Client_Name}</p>
                                     {Number(lead.proposal_count || 0) > 0 && (
                                       <span className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold shrink-0 shadow-xs" title={`${lead.proposal_count} Proposal(s)`}>
                                         <FileText className="h-2.5 w-2.5" />
@@ -1751,10 +1656,10 @@ export default function LeadsPage() {
                               <td className="px-2 py-2 border border-slate-200 text-sm font-medium text-gray-700" onClick={(e) => e.stopPropagation()}>
                                 {lead.CM_Phone}
                               </td>
-                              <td className="px-2 py-2 border border-slate-200 text-sm text-gray-600">
-                                <div className="whitespace-normal break-words text-blue-700 font-semibold">{lead.CM_Industrial_Name || "—"}</div>
-                                <div className="whitespace-normal break-words">{lead.CM_Category_Name || "—"}</div>
-                                <div className="whitespace-normal break-words">{lead.CM_Subcategory_Name || "—"}</div>
+                              <td className="px-2 py-1.5 border border-slate-200 text-sm text-gray-600">
+                                <div className="text-xs text-[#A64D20] font-bold truncate max-w-full" title={lead.CM_Industrial_Name}>{lead.CM_Industrial_Name || "—"}</div>
+                                <div className="text-[11px] text-gray-600 truncate max-w-full" title={lead.CM_Category_Name}>{lead.CM_Category_Name || "—"}</div>
+                                {lead.CM_Subcategory_Name && <div className="text-[10px] text-gray-400 truncate max-w-full" title={lead.CM_Subcategory_Name}>{lead.CM_Subcategory_Name}</div>}
                               </td>
                               <td className="px-2 py-2 border border-slate-200 text-sm text-gray-600">
                                 <p className="whitespace-normal break-words">{lead.CM_Product_Required || "—"}</p>
@@ -1820,126 +1725,47 @@ export default function LeadsPage() {
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          {/* Mobile View (Cards Grid) */}
-          <div className="lg:hidden flex-grow overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-4 pb-4">
-            {loading ? (
-              <div className="py-12 text-center"><Loader2 className="h-8 w-8 animate-spin text-blue-500 mx-auto" /></div>
-            ) : leads.length === 0 ? (
-              <div className="py-12 text-center text-gray-500">No leads found</div>
-            ) : (
-              leads.map((lead) => (
-                <div key={lead.CM_Lead_ID} className="bg-white p-4 rounded-sm shadow-sm border border-gray-200 hover:border-blue-300 transition-all cursor-pointer" onClick={() => openDetail(lead)}>
-                  <div className="flex justify-between items-start mb-3">
-                    <div className="flex items-center gap-3">
-                      <div>
-                        <h3 className="font-bold text-gray-900 leading-none">{lead.CM_Client_Name}</h3>
-                        <p className="text-[12px] text-gray-500 mt-1">{lead.CM_Company_Name || "Individual"}</p>
-                      </div>
-                    </div>
-                    <span className={`px-2 py-0.5 rounded text-[12px] font-bold border ${STATUS_COLORS[lead.CM_Lead_Status] || "bg-gray-100 text-gray-600 border-gray-200"}`}>
-                      {lead.CM_Lead_Status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 py-3 border-t border-b border-gray-50 mb-3">
-                    <div>
-                      <p className="text-[12px] text-gray-400 uppercase font-bold">Product</p>
-                      <p className="text-sm font-semibold text-gray-700 truncate">{lead.CM_Product_Required || "—"}</p>
-                    </div>
-                    <div>
-                      <p className="text-[12px] text-gray-400 uppercase font-bold">Budget</p>
-                      <p className="text-sm font-semibold text-indigo-600 truncate">
-                        {lead.CM_Expected_Budget != null && Number(lead.CM_Expected_Budget) > 0
-                          ? `₹${Number(lead.CM_Expected_Budget).toLocaleString()}`
-                          : "—"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[12px] text-gray-400 uppercase font-bold">Executive</p>
-                      <p className="text-sm font-semibold text-gray-700 truncate">{lead.Executive_Name || "Unassigned"}</p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1 mb-3">
-                    <p className="text-[12px] text-gray-400 uppercase font-bold">Next Follow-up</p>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                      <Calendar className="h-3 w-3 text-blue-500" /> {formatFollowUpDate(lead.CM_Next_Follow_Up_Date)}
-                    </div>
-                    <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
-                      <Clock className="h-3 w-3 text-amber-600" /> {formatFollowUpTime(lead.CM_Next_Follow_Up_Time)}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between mt-auto">
-                    <div className="flex items-center gap-2 text-sm font-bold text-blue-600">
-                      <Phone className="h-3 w-3" /> {lead.CM_Phone}
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); openEditModal(lead); }}
-                        className="p-2 bg-gray-50 rounded-sm text-gray-500 border border-gray-100 hover:bg-amber-50 hover:text-amber-600"
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); openDetail(lead); }}
-                        className="p-2 bg-blue-50 rounded-sm text-blue-600 border border-blue-100 hover:bg-blue-600 hover:text-white transition-all"
-                      >
-                        <Eye className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                  {selectedLead?.CM_Lead_ID === lead.CM_Lead_ID && isDetailOpen && (
-                    <div className="mt-4 pt-4 border-t border-gray-200" onClick={(e) => e.stopPropagation()}>
-                      {renderDetailTabs(lead)}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        )}
       </div>
 
-      {/* Pagination Controls */}
+      {/* Pagination Footer */}
       {total > 0 && (
-        <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between px-4 py-2 bg-white shadow-[0_-4px_12px_rgba(0,0,0,0.05)] rounded-sm border border-gray-200 gap-4 !-mt-2">
-          <div className="flex items-center gap-3">
-            <span className="text-[12px] text-gray-500 font-medium">
-              Showing <span className="font-bold text-gray-900">{Math.min((page - 1) * limit + 1, total)}</span> to <span className="font-bold text-gray-900">{Math.min(page * limit, total)}</span> of <span className="font-bold text-gray-900">{total}</span> leads
-            </span>
+        <div className="flex-shrink-0 bg-slate-50 border-t border-slate-300 px-3 sm:px-4 py-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-center sm:text-left flex-wrap">
+            <div className="text-[11px] text-slate-600">
+              Showing <span className="font-bold text-slate-800">{leads.length > 0 ? (page - 1) * limit + 1 : 0}</span> to <span className="font-bold text-slate-800">{Math.min(page * limit, total)}</span> of <span className="font-bold text-slate-800">{total}</span> records
+            </div>
             <select
               value={limit}
-              onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              className="text-[12px] font-medium text-gray-800 bg-white border-gray-300 rounded-sm shadow-sm focus:ring-blue-500 focus:border-blue-500 py-1 pl-2 pr-6 h-7"
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="text-[11px] border border-slate-300 rounded px-2 py-0.5 bg-white outline-none focus:border-blue-500 font-medium text-slate-700 cursor-pointer"
             >
               <option value={10}>10 per page</option>
+              <option value={20}>20 per page</option>
               <option value={50}>50 per page</option>
               <option value={100}>100 per page</option>
-              <option value={500}>500 per page</option>
-              <option value={1000}>1000 per page</option>
             </select>
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-1">
             <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
               disabled={page === 1}
-              className="p-1.5 border border-gray-300 rounded-sm hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-gray-600"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              <ChevronLeft className="h-4 w-4" />
+              Prev
             </button>
-            <div className="flex items-center px-3 h-7 rounded-sm border border-gray-300 bg-gray-50 text-[12px] font-medium text-gray-700">
-              Page <span className="font-bold text-blue-600 mx-1">{page}</span> of <span className="font-bold text-gray-900 ml-1">{totalPages}</span>
-            </div>
+            <span className="text-slate-700 text-[11px] font-bold px-2">
+              Page {page} of {Math.ceil(total / limit) || 1}
+            </span>
             <button
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page === totalPages}
-              className="p-1.5 border border-gray-300 rounded-sm hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-gray-600"
+              disabled={page * limit >= total}
+              onClick={() => setPage((p) => p + 1)}
+              className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              <ChevronRight className="h-4 w-4" />
+              Next
             </button>
           </div>
         </div>
@@ -1976,19 +1802,22 @@ export default function LeadsPage() {
       {/* Detail Slide-over removed, details are rendered inline in expanded row */}
 
       {/* Visit Add/Edit Modal */}
-      <VisitFormModal
-        isOpen={isVisitModalOpen}
-        onClose={() => { setIsVisitModalOpen(false); setSelectedVisit(null); }}
-        selectedVisit={selectedVisit}
-        preselectedLeadId={selectedLead?.CM_Lead_ID}
-        user={user}
-        onSuccess={() => {
-          if (selectedLead) {
-            fetchLeadVisits(selectedLead.CM_Lead_ID);
-          }
-          fetchLeads();
-        }}
-      />
+      {isVisitModalOpen && (
+        <VisitFormModal
+          isOpen={isVisitModalOpen}
+          onClose={() => { setIsVisitModalOpen(false); setSelectedVisit(null); }}
+          selectedVisit={selectedVisit}
+          preselectedLeadId={selectedLead?.CM_Lead_ID}
+          preselectedLead={selectedLead}
+          user={user}
+          onSuccess={() => {
+            if (selectedLead) {
+              fetchLeadVisits(selectedLead.CM_Lead_ID);
+            }
+            fetchLeads();
+          }}
+        />
+      )}
 
       {/* Payment Add/Edit Modal */}
       {isPaymentModalOpen && (
@@ -2171,65 +2000,210 @@ export default function LeadsPage() {
       )}
 
       {/* Custom Confirmation Alert Modal */}
-      {confirmConfig.show && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm transition-opacity">
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden transform transition-all scale-100">
-            {/* Top Indicator Bar */}
-            <div className={`h-2.5 w-full ${confirmConfig.type === 'danger'
-              ? 'bg-gradient-to-r from-rose-500 to-red-600'
-              : 'bg-gradient-to-r from-amber-400 to-orange-500'
-              }`} />
+      <AlertModal
+        show={confirmConfig.show}
+        type={confirmConfig.type}
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        confirmText={confirmConfig.confirmText || "Confirm"}
+        cancelText={confirmConfig.cancelText || "Cancel"}
+        onClose={closeConfirm}
+        onConfirm={() => {
+          const action = confirmConfig.onConfirm;
+          closeConfirm();
+          if (action) action();
+        }}
+      />
 
-            <div className="p-6">
-              <div className="flex items-start gap-4">
-                <div className={`flex-shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center shadow-inner ${confirmConfig.type === 'danger'
-                  ? 'bg-rose-100 text-rose-600'
-                  : 'bg-amber-100 text-amber-600'
-                  }`}>
-                  <AlertCircle size={26} />
+      {/* Follow-up Lead Details Modal (Visit History & Payment Details) */}
+      {followupModalLead && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 backdrop-blur-xs"
+          onClick={() => setFollowupModalLead(null)}
+        >
+          <div
+            className="bg-white rounded-xs shadow-2xl border border-slate-300 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-4 py-3 border-b border-slate-300 flex items-center justify-between bg-slate-50 shrink-0 gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-full bg-[#A64D20] text-white flex items-center justify-center shrink-0">
+                  <User className="h-4 w-4" />
                 </div>
-
-                <div className="flex-1 min-w-0 pt-0.5">
-                  <h3 className="text-base font-bold text-slate-900 leading-snug">
-                    {confirmConfig.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm sm:text-sm text-slate-600 leading-relaxed">
-                    {confirmConfig.message}
+                <div className="min-w-0">
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                    {followupModalLead.CM_Client_Name}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {followupModalLead.CM_Company_Name || "Individual"}
+                    {followupModalLead.CM_Phone ? ` • ${followupModalLead.CM_Phone}` : ""}
+                    {followupModalLead.Executive_Name ? ` • Exec: ${followupModalLead.Executive_Name}` : ""}
                   </p>
                 </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFollowupModalLead(null)}
+                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-xs transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-                <button
-                  onClick={closeConfirm}
-                  className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-sm transition-colors"
-                >
-                  <X size={18} />
-                </button>
+            {/* Summary Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-white border-b border-slate-200 shrink-0">
+              <div className="p-2 rounded-xs border border-amber-200 bg-amber-50/60">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Follow-up Days</p>
+                <p className="text-sm sm:text-base font-extrabold text-[#A64D20]">
+                  {Number(followupModalLead.followup_span_days ?? 0)} {Number(followupModalLead.followup_span_days ?? 0) === 1 ? "Day" : "Days"}
+                </p>
+                {followupModalLead.first_visit_date && followupModalLead.last_visit_date && (
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    {formatFollowUpDate(followupModalLead.first_visit_date)} → {formatFollowUpDate(followupModalLead.last_visit_date)}
+                  </p>
+                )}
+              </div>
+              <div className="p-2 rounded-xs border border-blue-200 bg-blue-50/60">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Total Visits</p>
+                <p className="text-sm sm:text-base font-extrabold text-blue-700">
+                  {followupModalLead.visit_count || 0} ({followupModalLead.followup_visit_days || 0} days)
+                </p>
+              </div>
+              <div className="p-2 rounded-xs border border-emerald-200 bg-emerald-50/60">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Total Paid</p>
+                <p className="text-sm sm:text-base font-extrabold text-emerald-700">
+                  ₹{Number(followupModalLead.total_paid || 0).toLocaleString("en-IN")}
+                </p>
+              </div>
+              <div className="p-2 rounded-xs border border-rose-200 bg-rose-50/60">
+                <p className="text-[10px] font-bold text-slate-500 uppercase">Pending Amount</p>
+                <p className="text-sm sm:text-base font-extrabold text-rose-700">
+                  ₹{Number(followupModalLead.total_pending || 0).toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+
+            {/* Scrollable Body: Visit History + Payment Details */}
+            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 bg-slate-50/50">
+              {/* Visit History */}
+              <div className="bg-white border border-slate-300 rounded-xs overflow-hidden">
+                <div className="px-3 py-2 bg-slate-100 border-b border-slate-300 flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#A64D20] uppercase flex items-center gap-1.5">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Visit History ({leadVisits.length})
+                  </h3>
+                </div>
+                {loadingVisits ? (
+                  <div className="p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#A64D20]" />
+                    Loading visit history...
+                  </div>
+                ) : leadVisits.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    No visits recorded for this lead.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-slate-100">
+                        <tr>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-center w-9">#</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Visit Date</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Purpose</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Remarks</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Executive</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-center">Next Follow-up</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-center">Status</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Product</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {leadVisits.map((v, i) => (
+                          <tr key={v.CM_Visit_ID || i} className="even:bg-slate-50 hover:bg-[#fff7fa]/70">
+                            <td className="px-2 py-1.5 text-center text-slate-400 font-mono border border-slate-300">{i + 1}</td>
+                            <td className="px-2 py-1.5 font-semibold text-slate-800 border border-slate-300 whitespace-nowrap">
+                              {v.CM_Visit_Date ? new Date(v.CM_Visit_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            </td>
+                            <td className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">{v.CM_Purpose || "—"}</td>
+                            <td className="px-2 py-1.5 text-slate-600 border border-slate-300">{v.CM_Remarks || "—"}</td>
+                            <td className="px-2 py-1.5 text-slate-700 font-medium border border-slate-300 whitespace-nowrap">{v.Executive_Name || "Unassigned"}</td>
+                            <td className="px-2 py-1.5 text-center font-semibold text-amber-700 border border-slate-300 whitespace-nowrap">
+                              {v.CM_Next_Followup_Date ? new Date(v.CM_Next_Followup_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            </td>
+                            <td className="px-2 py-1.5 text-center border border-slate-300 whitespace-nowrap">
+                              <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase border ${visitStatusColorsMap[v.CM_Visit_Status] || "bg-slate-100 text-slate-600 border-slate-300"}`}>
+                                {v.CM_Visit_Status || "—"}
+                              </span>
+                            </td>
+                            <td className="px-2 py-1.5 text-slate-700 border border-slate-300">{v.CM_Visit_Products || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
-              {/* Action Buttons */}
-              <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={closeConfirm}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-sm text-sm sm:text-sm font-semibold transition-all"
-                >
-                  {confirmConfig.cancelText || "Cancel"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const action = confirmConfig.onConfirm;
-                    closeConfirm();
-                    if (action) action();
-                  }}
-                  className={`px-5 py-2 rounded-sm text-sm sm:text-sm font-bold shadow-md transition-all active:scale-95 text-white ${confirmConfig.type === 'danger'
-                    ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200'
-                    : 'bg-amber-500 hover:bg-amber-600 shadow-amber-200'
-                    }`}
-                >
-                  {confirmConfig.confirmText || "Confirm"}
-                </button>
+              {/* Payment Details */}
+              <div className="bg-white border border-slate-300 rounded-xs overflow-hidden">
+                <div className="px-3 py-2 bg-slate-100 border-b border-slate-300 flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#A64D20] uppercase flex items-center gap-1.5">
+                    <Receipt className="h-3.5 w-3.5" />
+                    Payment Details ({leadPayments.length})
+                  </h3>
+                </div>
+                {loadingPayments ? (
+                  <div className="p-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-[#A64D20]" />
+                    Loading payment details...
+                  </div>
+                ) : leadPayments.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    No payments recorded for this lead.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-slate-100">
+                        <tr>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-center w-9">#</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Date</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-right">Amount</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Type</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300">Mode</th>
+                          <th className="px-2 py-1.5 font-bold text-[#A64D20] border border-slate-300 text-center">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {leadPayments.map((p, i) => (
+                          <tr key={p.CM_Payment_ID || i} className="even:bg-slate-50 hover:bg-[#fff7fa]/70">
+                            <td className="px-2 py-1.5 text-center text-slate-400 font-mono border border-slate-300">{i + 1}</td>
+                            <td className="px-2 py-1.5 font-semibold text-slate-800 border border-slate-300 whitespace-nowrap">
+                              {p.CM_Payment_Date ? new Date(p.CM_Payment_Date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-extrabold text-slate-900 border border-slate-300 whitespace-nowrap">
+                              ₹{Number(p.CM_Amount || 0).toLocaleString("en-IN")}
+                            </td>
+                            <td className="px-2 py-1.5 font-semibold text-slate-700 border border-slate-300">{p.CM_Payment_Type || "—"}</td>
+                            <td className="px-2 py-1.5 text-slate-700 border border-slate-300">{p.CM_Payment_Mode || "—"}</td>
+                            <td className="px-2 py-1.5 text-center border border-slate-300 whitespace-nowrap">
+                              <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase border ${
+                                p.CM_Payment_Status === "Paid"
+                                  ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                  : p.CM_Payment_Status === "Pending"
+                                    ? "bg-amber-100 text-amber-700 border-amber-200"
+                                    : "bg-rose-100 text-rose-700 border-rose-200"
+                              }`}>
+                                {p.CM_Payment_Status || "—"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { Suspense, useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import Navbar from "@/app/components/Navbar";
 import SummaryCards from './components/SummaryCards';
@@ -9,13 +10,17 @@ import ProjectsTab from './components/ProjectsTab';
 import ProjectChargesTab from './components/ProjectChargesTab';
 import NewProjectTab from './components/NewProjectTab';
 import ProjectViewTab from './components/ProjectViewTab/ProjectViewTab';
-import ProductsAllocationTab from './components/ProductsAllocationTab';
-import ProjectPayments from './components/ProjectPayments'; // Add this import
+import ProjectPayments from './components/ProjectPayments';
 import { useAuthStore } from '@/app/store/useAuthScreenStore';
 import GlobalNewTaskModal from './components/GlobalNewTaskModal';
+import LoadingState from '@/app/components/LoadingState';
 
-export default function ProjectPage() {
+function ProjectPageContent() {
   const { user: authUser } = useAuthStore();
+  const searchParams = useSearchParams();
+  const projectIdParam = searchParams.get('projectId') || searchParams.get('id');
+  const lastLoadedIdRef = useRef(null);
+
   const [projects, setProjects] = useState([]);
   const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
 
@@ -25,6 +30,7 @@ export default function ProjectPage() {
     CM_Project_Code: '',
     CM_Company_ID: '',
     CM_Project_Name: '',
+    CM_Project_Type: 'Web Development',
     CM_Description: '',
     CM_Project_Location: '',
     CM_Project_Customer: '',
@@ -112,10 +118,62 @@ export default function ProjectPage() {
   };
 
   useEffect(() => {
-    if (activeTab === 'projects') {
-      fetchProjects();
+    fetchProjects();
+  }, []);
+
+  // Listen to projectIdParam from URL and auto-open ProjectViewTab
+  useEffect(() => {
+    if (!projectIdParam) {
+      lastLoadedIdRef.current = null;
+      return;
     }
-  }, [activeTab]);
+
+    if (lastLoadedIdRef.current === projectIdParam && selectedProject) {
+      return;
+    }
+
+    // Try finding in current projects array
+    if (projects && projects.length > 0) {
+      const matched = projects.find(
+        (p) =>
+          String(p.CM_Project_ID) === String(projectIdParam) ||
+          String(p.CM_Project_Code) === String(projectIdParam) ||
+          String(p.CM_Project_Name).toLowerCase() === String(projectIdParam).toLowerCase()
+      );
+      if (matched) {
+        setSelectedProject(matched);
+        setActiveTab('view');
+        lastLoadedIdRef.current = projectIdParam;
+        return;
+      }
+    }
+
+    // Fetch directly from API
+    let isCancelled = false;
+    const fetchSingleProject = async () => {
+      try {
+        const res = await fetch(`/api/projects?projectId=${encodeURIComponent(projectIdParam)}`, {
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (!isCancelled && data && (data.CM_Project_ID || data.CM_Project_Name)) {
+            setSelectedProject(data);
+            setActiveTab('view');
+            lastLoadedIdRef.current = projectIdParam;
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching project by query param:', err);
+      }
+    };
+
+    fetchSingleProject();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [projectIdParam, projects, selectedProject]);
 
   // Enhanced summary data calculation with proper field names
   const summaryData = useMemo(() => {
@@ -162,7 +220,7 @@ export default function ProjectPage() {
       p.CM_Project_Status === 'Cancelled'
     ).length;
 
-    // Calculate financial data using correct field names
+    // Calculate budget metrics
     const totalBudget = projects.reduce((sum, project) => {
       return sum + (parseFloat(project.CM_Estimated_Cost) || 0);
     }, 0);
@@ -197,6 +255,7 @@ export default function ProjectPage() {
       CM_Project_Code: '',
       CM_Company_ID: '',
       CM_Project_Name: '',
+      CM_Project_Type: 'Web Development',
       CM_Description: '',
       CM_Project_Location: '',
       CM_Project_Customer: '',
@@ -240,7 +299,7 @@ export default function ProjectPage() {
       resetForm();
       fetchProjects();
       setIsEditMode(false);
-      setActiveTab('projects');
+      handleTabChange('projects');
 
     } catch (err) {
       console.error('Submit error:', err);
@@ -270,6 +329,7 @@ export default function ProjectPage() {
       CM_Project_Code: project.CM_Project_Code || '',
       CM_Company_ID: project.CM_Company_ID || '',
       CM_Project_Name: project.CM_Project_Name || '',
+      CM_Project_Type: project.CM_Project_Type || 'Web Development',
       CM_Description: project.CM_Description || '',
       CM_Project_Location: project.CM_Project_Location || '',
       CM_Project_Customer: project.CM_Project_Customer || '',
@@ -303,14 +363,23 @@ export default function ProjectPage() {
     window.scrollTo(0, 0);
   };
 
+  const handleTabChange = (tab) => {
+    setActiveTab(tab);
+    if (tab !== 'view' && tab !== 'payments' && tab !== 'services') {
+      setSelectedProject(null);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', '/projects');
+      }
+      fetchProjects();
+    }
+  };
+
   const handleView = (project) => {
     setSelectedProject(project);
     setActiveTab('view');
-  };
-
-  const handleProductAllocation = (project) => {
-    setSelectedProject(project);
-    setActiveTab('products');
+    if (typeof window !== 'undefined' && project?.CM_Project_ID) {
+      window.history.replaceState(null, '', `/projects?projectId=${encodeURIComponent(project.CM_Project_ID)}`);
+    }
   };
 
   // ✅ Updated handlePayment function
@@ -318,7 +387,8 @@ export default function ProjectPage() {
     setSelectedProject(project);
     setActiveTab('payments');
   };
-  // ✅ Updated handlePayment function
+
+  // ✅ Updated handleServices function
   const handleServices = (project) => {
     setSelectedProject(project);
     setActiveTab('services');
@@ -330,13 +400,11 @@ export default function ProjectPage() {
     window.location.href = url;
   };
 
-  // ✅ Close expense tracker
-
   const handleCancel = () => {
     resetForm();
     setIsEditMode(false);
     setSelectedProject(null);
-    setActiveTab('projects');
+    handleTabChange('projects');
     fetchProjects();
   };
 
@@ -352,11 +420,12 @@ export default function ProjectPage() {
 
           <TabNavigation
             activeTab={activeTab}
-            setActiveTab={setActiveTab}
+            setActiveTab={handleTabChange}
             selectedProject={selectedProject}
             isEditMode={isEditMode}
             setSelectedProject={setSelectedProject}
             onNewTaskClick={() => setIsNewTaskModalOpen(true)}
+            projects={projects}
           />
 
           {/* Tab Content */}
@@ -368,9 +437,8 @@ export default function ProjectPage() {
                 error={error}
                 handleView={handleView}
                 handleEdit={handleEdit}
-                handlePayment={handlePayment} // Pass the function
+                handlePayment={handlePayment}
                 handleServices={handleServices}
-                handleProductAllocation={handleProductAllocation}
                 handleExpenseTracker={handleExpenseTracker}
                 status={projects.CM_Status}
                 onDeleteSuccess={fetchProjects}
@@ -395,34 +463,31 @@ export default function ProjectPage() {
               <ProjectViewTab
                 selectedProject={selectedProject}
                 handleEdit={handleEdit}
-                setActiveTab={setActiveTab}
-                handleProductAllocation={handleProductAllocation}
+                setActiveTab={handleTabChange}
                 authUser={authUser}
               />
             )}
 
-            {activeTab === 'products' && selectedProject && (
-              <ProductsAllocationTab
-                projectId={selectedProject.CM_Project_ID}
-                projectName={selectedProject.CM_Project_Name}
-                project={selectedProject}
-                status={selectedProject.CM_Status}
-              />
+            {activeTab === 'view' && !selectedProject && (
+              <div className="flex flex-col items-center justify-center p-16 bg-white rounded-xl shadow-sm border border-gray-100">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-4"></div>
+                <p className="text-sm font-medium text-gray-600">Loading project details...</p>
+              </div>
             )}
 
             {/* ✅ Add ProjectPayments tab */}
             {activeTab === 'payments' && selectedProject && (
               <ProjectPayments
                 project={selectedProject}
-                onBack={() => setActiveTab('projects')}
+                onBack={() => handleTabChange('projects')}
               />
             )}
 
-            {/* ✅ Add ProjectPayments tab */}
+            {/* ✅ Add ProjectChargesTab tab */}
             {activeTab === 'services' && selectedProject && (
               <ProjectChargesTab
                 project={selectedProject}
-                onBack={() => setActiveTab('projects')}
+                onBack={() => handleTabChange('projects')}
               />
             )}
           </div>
@@ -437,5 +502,13 @@ export default function ProjectPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ProjectPage() {
+  return (
+    <Suspense fallback={<LoadingState message="Loading projects..." />}>
+      <ProjectPageContent />
+    </Suspense>
   );
 }

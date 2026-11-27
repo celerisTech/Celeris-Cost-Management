@@ -20,7 +20,8 @@ import {
     BarChart3,
     CalendarClock,
     ArrowUpRight,
-    ArrowDownLeft
+    ArrowDownLeft,
+    FileSpreadsheet
 } from "lucide-react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
@@ -148,6 +149,22 @@ const UpdateCard = ({ item, index, onPreviewImage }) => {
     );
 };
 
+const calculateNoOfDays = (startVal, dueVal) => {
+    if (!startVal || !dueVal) return "-";
+    try {
+        const start = new Date(startVal);
+        const due = new Date(dueVal);
+        if (isNaN(start.getTime()) || isNaN(due.getTime())) return "-";
+        start.setHours(0, 0, 0, 0);
+        due.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((due.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays < 0) return 0;
+        return diffDays === 0 ? 1 : diffDays;
+    } catch {
+        return "-";
+    }
+};
+
 export default function TaskOverviewModal({ isOpen, onClose }) {
     const [startDate, setStartDate] = useState(new Date());
     const [endDate, setEndDate] = useState(new Date());
@@ -160,33 +177,290 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
     const [filterEngineer, setFilterEngineer] = useState("All");
     const [filterStatus, setFilterStatus] = useState("All");
     const [previewImage, setPreviewImage] = useState(null);
+    const [exporting, setExporting] = useState(false);
 
-    useEffect(() => {
-        if (isOpen) {
-            fetchData();
-        }
-    }, [isOpen, startDate, endDate, activeTab]);
-
-    const fetchData = async () => {
-        setLoading(true);
+    const handleExportExcel = async () => {
         try {
-            const startStr = format(startDate, "yyyy-MM-dd");
-            const endStr = format(endDate, "yyyy-MM-dd");
-            const response = await fetch(`/api/dashboard/today-tasks?startDate=${startStr}&endDate=${endStr}&type=${activeTab}`);
-            const result = await response.json();
-            if (result.success) {
-                if (activeTab === "tasks") {
-                    setTasks(result.data);
-                } else {
-                    setHistory(result.data);
+            setExporting(true);
+            const XLSX = await import("xlsx");
+            const wb = XLSX.utils.book_new();
+
+            const formatDateSafe = (dateVal, formatStr = "dd-MMM-yyyy") => {
+                if (!dateVal) return "-";
+                try {
+                    const d = new Date(dateVal);
+                    if (isNaN(d.getTime())) return "-";
+                    return format(d, formatStr);
+                } catch {
+                    return "-";
                 }
+            };
+
+            const dateRangeLabel = `${format(startDate, "dd-MMM-yyyy")} to ${format(endDate, "dd-MMM-yyyy")}`;
+
+            if (activeTab === "history") {
+                // Sheet 1: Work History
+                const wsData = [
+                    ["WORK HISTORY REPORT"],
+                    ["Date Range:", dateRangeLabel],
+                    ["Project Filter:", filterProject],
+                    ["Engineer Filter:", filterEngineer],
+                    ["Status Filter:", filterStatus],
+                    ["Total Records:", filteredData.length],
+                    [],
+                    [
+                        "S.No",
+                        "Update Date",
+                        "Task Name",
+                        "Project",
+                        "Engineer",
+                        "Status",
+                        "Work Hours",
+                        "Update / Remarks",
+                        "Update Date & Time",
+                        "Task Assign Date",
+                        "Task Due Date"
+                    ]
+                ];
+
+                filteredData.forEach((item, idx) => {
+                    wsData.push([
+                        idx + 1,
+                        formatDateSafe(item.CM_Update_Date, "dd-MMM-yyyy"),
+                        item.CM_Task_Name || "-",
+                        item.CM_Project_Name || "-",
+                        item.Engineer_Name || "Unassigned",
+                        item.CM_Status || "Pending",
+                        item.CM_Work_Hours != null ? item.CM_Work_Hours : "-",
+                        item.CM_Remarks || "-",
+                        formatDateSafe(item.CM_Uploaded_At, "dd-MMM-yyyy hh:mm a"),
+                        formatDateSafe(item.CM_Assign_Date, "dd-MMM-yyyy"),
+                        formatDateSafe(item.CM_Due_Date, "dd-MMM-yyyy")
+                    ]);
+                });
+
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                ws['!cols'] = [
+                    { wch: 6 },
+                    { wch: 14 },
+                    { wch: 30 },
+                    { wch: 25 },
+                    { wch: 22 },
+                    { wch: 15 },
+                    { wch: 12 },
+                    { wch: 45 },
+                    { wch: 24 },
+                    { wch: 16 },
+                    { wch: 16 }
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, "Work History");
+
+                // If tasks are also loaded, add as Sheet 2
+                if (tasks && tasks.length > 0) {
+                    const taskWsData = [
+                        ["TASK OVERVIEW"],
+                        ["Date Range:", dateRangeLabel],
+                        [],
+                        [
+                            "S.No",
+                            "Task Name",
+                            "Project",
+                            "Engineer",
+                            "Start Date",
+                            "Due Date",
+                            "Latest Status",
+                            "No of Days"
+                        ]
+                    ];
+                    tasks.forEach((t, i) => {
+                        taskWsData.push([
+                            i + 1,
+                            t.CM_Task_Name || "-",
+                            t.CM_Project_Name || "-",
+                            t.Engineer_Name || "Unassigned",
+                            formatDateSafe(t.CM_Assign_Date, "dd-MMM-yyyy"),
+                            formatDateSafe(t.CM_Due_Date, "dd-MMM-yyyy"),
+                            t.Latest_Status || "Pending",
+                            calculateNoOfDays(t.CM_Assign_Date, t.CM_Due_Date)
+                        ]);
+                    });
+                    const taskWs = XLSX.utils.aoa_to_sheet(taskWsData);
+                    taskWs['!cols'] = [
+                        { wch: 6 },
+                        { wch: 32 },
+                        { wch: 26 },
+                        { wch: 22 },
+                        { wch: 15 },
+                        { wch: 15 },
+                        { wch: 16 },
+                        { wch: 14 }
+                    ];
+                    XLSX.utils.book_append_sheet(wb, taskWs, "Tasks Overview");
+                }
+
+                const fileName = `Work_History_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+            } else {
+                // Sheet 1: Tasks Overview
+                const wsData = [
+                    ["TASK OVERVIEW REPORT"],
+                    ["Date Range:", dateRangeLabel],
+                    ["Project Filter:", filterProject],
+                    ["Engineer Filter:", filterEngineer],
+                    ["Status Filter:", filterStatus],
+                    ["Total Tasks:", filteredData.length],
+                    [],
+                    [
+                        "S.No",
+                        "Task Name",
+                        "Project",
+                        "Engineer",
+                        "Start Date",
+                        "Due Date",
+                        "Latest Status",
+                        "No of Days"
+                    ]
+                ];
+
+                filteredData.forEach((task, idx) => {
+                    wsData.push([
+                        idx + 1,
+                        task.CM_Task_Name || "-",
+                        task.CM_Project_Name || "-",
+                        task.Engineer_Name || "Unassigned",
+                        formatDateSafe(task.CM_Assign_Date, "dd-MMM-yyyy"),
+                        formatDateSafe(task.CM_Due_Date, "dd-MMM-yyyy"),
+                        task.Latest_Status || "Pending",
+                        calculateNoOfDays(task.CM_Assign_Date, task.CM_Due_Date)
+                    ]);
+                });
+
+                const ws = XLSX.utils.aoa_to_sheet(wsData);
+                ws['!cols'] = [
+                    { wch: 6 },
+                    { wch: 32 },
+                    { wch: 26 },
+                    { wch: 22 },
+                    { wch: 15 },
+                    { wch: 15 },
+                    { wch: 16 },
+                    { wch: 14 }
+                ];
+
+                XLSX.utils.book_append_sheet(wb, ws, "Tasks Overview");
+
+                // If history is loaded, add as Sheet 2
+                if (history && history.length > 0) {
+                    const histWsData = [
+                        ["WORK HISTORY"],
+                        ["Date Range:", dateRangeLabel],
+                        [],
+                        [
+                            "S.No",
+                            "Update Date",
+                            "Task Name",
+                            "Project",
+                            "Engineer",
+                            "Status",
+                            "Work Hours",
+                            "Update / Remarks"
+                        ]
+                    ];
+                    history.forEach((h, i) => {
+                        histWsData.push([
+                            i + 1,
+                            formatDateSafe(h.CM_Update_Date, "dd-MMM-yyyy"),
+                            h.CM_Task_Name || "-",
+                            h.CM_Project_Name || "-",
+                            h.Engineer_Name || "Unassigned",
+                            h.CM_Status || "Pending",
+                            h.CM_Work_Hours != null ? h.CM_Work_Hours : "-",
+                            h.CM_Remarks || "-"
+                        ]);
+                    });
+                    const histWs = XLSX.utils.aoa_to_sheet(histWsData);
+                    histWs['!cols'] = [
+                        { wch: 6 },
+                        { wch: 14 },
+                        { wch: 30 },
+                        { wch: 25 },
+                        { wch: 22 },
+                        { wch: 15 },
+                        { wch: 12 },
+                        { wch: 45 }
+                    ];
+                    XLSX.utils.book_append_sheet(wb, histWs, "Work History");
+                }
+
+                const fileName = `Task_Overview_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
+                XLSX.writeFile(wb, fileName);
             }
         } catch (error) {
-            console.error(`Error fetching ${activeTab}:`, error);
+            console.error("Error exporting to Excel:", error);
+            alert("Failed to export Excel file: " + (error?.message || error));
         } finally {
-            setLoading(false);
+            setExporting(false);
         }
     };
+
+
+        useEffect(() => {
+        if (!isOpen) return;
+
+        // Ensure dates are valid Date instances before fetching
+        if (!startDate || isNaN(new Date(startDate).getTime()) || !endDate || isNaN(new Date(endDate).getTime())) {
+            return;
+        }
+
+        let isCancelled = false;
+        setLoading(true);
+
+        const doFetch = async (retryCount = 0) => {
+            try {
+                const startStr = format(startDate, "yyyy-MM-dd");
+                const endStr = format(endDate, "yyyy-MM-dd");
+                const response = await fetch(
+                    `/api/dashboard/today-tasks?startDate=${startStr}&endDate=${endStr}&type=${activeTab}`,
+                    { cache: 'no-store' }
+                );
+
+                if (!response.ok) {
+                    throw new Error(`Server returned status ${response.status}`);
+                }
+
+                const result = await response.json();
+                if (!isCancelled && result.success) {
+                    if (activeTab === "tasks") {
+                        setTasks(result.data || []);
+                    } else {
+                        setHistory(result.data || []);
+                    }
+                }
+            } catch (error) {
+                // If it failed because dev server was recompiling or transient network drop, retry once after 600ms
+                if (retryCount === 0 && !isCancelled) {
+                    setTimeout(() => {
+                        if (!isCancelled) doFetch(1);
+                    }, 600);
+                    return;
+                }
+                if (!isCancelled) {
+                    console.warn(`Could not fetch ${activeTab} data (temporary network issue):`, error?.message || error);
+                }
+            } finally {
+                if (!isCancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        doFetch();
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [isOpen, startDate, endDate, activeTab]);
 
     const displayedData = activeTab === "tasks" ? tasks : history;
 
@@ -212,6 +486,23 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
             else if (filterStatus === "Delayed/Hold") matchesStatus = status === "Delayed" || status === "On Hold";
         }
         return matchesStatus;
+    }).sort((a, b) => {
+        if (activeTab === "tasks") {
+            const getOrder = (item) => {
+                const s = (item.Latest_Status || item.CM_Status || "Pending").trim().toLowerCase();
+                if (s === "pending") return 1;
+                if (s === "in progress") return 2;
+                if (s === "completed") return 3;
+                if (s === "delayed" || s === "on hold") return 4;
+                return 5;
+            };
+            const orderDiff = getOrder(a) - getOrder(b);
+            if (orderDiff !== 0) return orderDiff;
+            const pDiff = (a.CM_Project_Name || "").localeCompare(b.CM_Project_Name || "");
+            if (pDiff !== 0) return pDiff;
+            return (a.CM_Task_Name || "").localeCompare(b.CM_Task_Name || "");
+        }
+        return 0;
     });
 
     const uniqueProjects = ["All", ...new Set(displayedData.map(t => t.CM_Project_Name).filter(Boolean))];
@@ -335,8 +626,6 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
                                     <button
                                         onClick={() => {
                                             setActiveTab("history");
-                                            setStartDate(new Date());
-                                            setEndDate(new Date());
                                         }}
                                         className={`flex justify-center items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${activeTab === 'history' ? 'bg-white text-blue-600 shadow-sm border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}
                                     >
@@ -345,6 +634,21 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
                                     </button>
                                 </div>
 
+                                {/* Import Excel Button */}
+                                <button
+                                    type="button"
+                                    onClick={handleExportExcel}
+                                    disabled={exporting || filteredData.length === 0}
+                                    title="Import Excel"
+                                    className="flex items-center gap-1.5 px-3 py-1.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-all flex-shrink-0 cursor-pointer"
+                                >
+                                    {exporting ? (
+                                        <Loader2 size={15} className="animate-spin" />
+                                    ) : (
+                                        <FileSpreadsheet size={15} />
+                                    )}
+                                    <span>{exporting ? "Importing..." : "Import Excel"}</span>
+                                </button>
 
                                 <button
                                     onClick={onClose}
@@ -512,7 +816,7 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
                                                         <th className="px-3 py-1.5 border-r border-slate-300 text-center">Start Date</th>
                                                         <th className="px-3 py-1.5 border-r border-slate-300 text-center">Due Date</th>
                                                         <th className="px-3 py-1.5 border-r border-slate-300 text-center">Latest Status</th>
-                                                        <th className="px-3 py-1.5 text-center">Last Updated</th>
+                                                        <th className="px-3 py-1.5 text-center">No of Days</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -543,7 +847,12 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
                                                             <td className="px-3 py-1.5 border-r border-slate-200 text-center text-slate-600 whitespace-nowrap">{format(new Date(task.CM_Assign_Date), "dd-MMM-yy")}</td>
                                                             <td className="px-3 py-1.5 border-r border-slate-200 text-center text-slate-600 whitespace-nowrap">{format(new Date(task.CM_Due_Date), "dd-MMM-yy")}</td>
                                                             <td className="px-3 py-1.5 border-r border-slate-200 text-center"><StatusBadge status={task.Latest_Status} /></td>
-                                                            <td className="px-3 py-1.5 text-slate-600 text-[12px] text-center whitespace-nowrap">{task.Latest_Update_Date ? format(new Date(task.Latest_Update_Date), "dd-MMM-yy") : "-"}</td>
+                                                            <td className="px-3 py-1.5 text-slate-700 font-semibold text-center whitespace-nowrap">
+                                                                {(() => {
+                                                                    const days = calculateNoOfDays(task.CM_Assign_Date, task.CM_Due_Date);
+                                                                    return typeof days === 'number' ? `${days} ${days === 1 ? 'day' : 'days'}` : days;
+                                                                })()}
+                                                            </td>
                                                         </tr>
                                                     ))}
                                                 </tbody>
@@ -558,7 +867,7 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
                                                         task={task}
                                                         index={idx}
                                                         onTaskClick={(taskName) => {
-                                                            setActiveTab("updates");
+                                                            setActiveTab("history");
                                                             setSearchTerm(taskName);
                                                         }}
                                                         onPreviewImage={setPreviewImage}

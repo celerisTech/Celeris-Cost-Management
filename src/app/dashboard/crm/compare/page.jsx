@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
+import LoadingState from "@/app/components/LoadingState";
 import { useRouter } from "next/navigation";
 import {
   Target, MapPin, CreditCard, TrendingUp, Users, Calendar,
@@ -391,9 +392,7 @@ function ComparisonPanel({ title, defaultFilter, defaultCustomRange, onDataLoade
       </div>
 
       {loading ? (
-        <div className="flex-1 flex items-center justify-center min-h-[300px]">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-        </div>
+        <LoadingState fullscreen={false} message="Loading Comparison..." />
       ) : (
         <div className="space-y-4 flex-1">
           {/* Key Stat Cards Grid */}

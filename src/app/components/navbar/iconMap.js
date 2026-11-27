@@ -1,6 +1,6 @@
 // src/app/components/navbar/iconMap.js
 import {
-  Home,
+  LayoutGrid,
   Users,
   Settings,
   FileText,
@@ -9,7 +9,6 @@ import {
   Bell,
   CalendarCheck2,
   BarChart,
-  Box,
   Briefcase,
   Clipboard,
   Database,
@@ -18,19 +17,13 @@ import {
   ChevronRight,
   Sparkles,
   DollarSign,
-  Building,
-  Warehouse,
-  ClipboardList,
   FileCheck,
   Calculator,
   Receipt,
   Clock,
-  ArrowRightLeft,
-  ShoppingCart,
   User,
   Users2,
   Cog,
-  ShoppingBag,
   Package,
   Target,
   MapPin,
@@ -42,8 +35,8 @@ import {
 // Complete map of label to icon component with all your navigation items
 const iconMap = {
   // General/Dashboard items
-  "Dashboard": Home,
-  "Overview": Home,
+  "Dashboard": LayoutGrid,
+  "Overview": LayoutGrid,
 
   // User related
   "Users": Users,
@@ -60,20 +53,16 @@ const iconMap = {
 
   // Resources
   "Projects": Briefcase,
-  "Warehouse": Warehouse,
-  "Purchases": ShoppingBag,
 
   // Operations
-  "Product Approval": ClipboardList,
   "Employees": Cog,
   "Employees Attendance": Clock,
-  "Stock Transfer": ArrowRightLeft,
-  "Vendors": ShoppingCart,
   "Work Logs": CalendarCheck2,
 
   // Document related
   "Documents": FileText,
   "Reports": FileText,
+  "Engineer Report": BarChart3,
   "Forms": FileCheck,
 
   // Communication
@@ -89,9 +78,7 @@ const iconMap = {
   // Data & Analytics
   "Tasks": Clipboard,
   "Analytics": BarChart,
-  "Inventory": Box,
   "Database": Database,
-  "Create Godown": Package,
 
   // Misc
   "Privileges": Database,
@@ -104,7 +91,8 @@ const iconMap = {
   "Visit Tracking": MapPin,
   "Sales Payments": CreditCard,
   "Sales AMC": CalendarCheck2,
-  "Sales Reports": BarChart3
+  "Sales Reports": BarChart3,
+  "Product Report": Package
 };
 
 export { Sparkles, ChevronRight };

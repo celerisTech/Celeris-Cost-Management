@@ -76,6 +76,36 @@ export async function POST(
         ]
       );
 
+      // 1b. Sync status with ccms_task_testing if engineer is tester or task in testing
+      try {
+        await connection.execute(
+          `UPDATE ccms_task_testing 
+            SET CM_Testing_Status = ?,
+                CM_Remarks = COALESCE(?, CM_Remarks),
+                CM_Work_Hours = CM_Work_Hours + ?,
+                CM_Completed_Date = IF(? = 'Completed', CURDATE(), CM_Completed_Date)
+            WHERE CM_Task_ID = ? AND (CM_Tester_ID = ? OR CM_Tester_ID IS NULL)`,
+          [status, remarks || null, workHours || 0, status, taskId, engineerId]
+        );
+      } catch (err) {
+        console.error('Error syncing testing update:', err);
+      }
+
+      // 1c. Sync status with ccms_task_deployment if engineer is deployer or task in deployment
+      try {
+        await connection.execute(
+          `UPDATE ccms_task_deployment 
+            SET CM_Deployment_Status = ?,
+                CM_Remarks = COALESCE(?, CM_Remarks),
+                CM_Work_Hours = CM_Work_Hours + ?,
+                CM_Completed_Date = IF(? = 'Completed', CURDATE(), CM_Completed_Date)
+            WHERE CM_Task_ID = ? AND (CM_Deployer_ID = ? OR CM_Deployer_ID IS NULL)`,
+          [status, remarks || null, workHours || 0, status, taskId, engineerId]
+        );
+      } catch (err) {
+        console.error('Error syncing deployment update:', err);
+      }
+
       // 2. Get company ID and labor information for the engineer
       const [userRows] = await connection.execute(
         `SELECT u.CM_Company_ID, u.CM_Labor_Type_ID 

@@ -871,7 +871,19 @@ export async function GET(request: NextRequest) {
         SELECT sl.*, u.CM_Full_Name AS Executive_Name,
           ind.CM_Industrial_Name, cat.CM_Category_Name, sub.CM_Subcategory_Name,
           (SELECT COUNT(*) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS visit_count,
+          (SELECT COUNT(DISTINCT DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS followup_visit_days,
+          (SELECT MIN(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS first_visit_date,
+          (SELECT MAX(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS last_visit_date,
+          COALESCE(
+            DATEDIFF(
+              (SELECT MAX(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0),
+              (SELECT MIN(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0)
+            ) + 1,
+            0
+          ) AS followup_span_days,
           (SELECT COALESCE(SUM(CM_Amount), 0) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Payment_Status = 'Paid' AND sp.CM_Payment_Type != 'Domain Payment' AND sp.CM_Is_Deleted = 0) AS total_paid,
+          (SELECT COALESCE(SUM(CM_Amount), 0) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Payment_Status = 'Pending' AND sp.CM_Is_Deleted = 0) AS total_pending,
+          (SELECT COUNT(*) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Is_Deleted = 0) AS payment_count,
           (SELECT COUNT(*) FROM ccms_sales_lead_projects WHERE CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND CM_Is_Deleted = 0 AND CM_Proposal_Doc IS NOT NULL AND CM_Proposal_Doc != '') + (CASE WHEN sl.CM_Proposal_Doc IS NOT NULL AND sl.CM_Proposal_Doc != '' THEN 1 ELSE 0 END) AS proposal_count,
           (SELECT sv.CM_Visit_Status FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0 ORDER BY sv.CM_Visit_Date DESC, sv.CM_Visit_ID DESC LIMIT 1) AS Last_Visit_Status,
           (SELECT 1 FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0 AND sv.CM_Visit_Status = 'Proposal Sent' LIMIT 1) AS Had_Proposal_Sent,

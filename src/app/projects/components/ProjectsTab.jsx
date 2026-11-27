@@ -12,7 +12,6 @@ export default function ProjectsTab({
   handleView,
   handlePayment, // Make sure this is received 
   handleServices,
-  handleProductAllocation,
   onDeleteSuccess,
 }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -295,14 +294,17 @@ export default function ProjectsTab({
     // Apply project type filter
     if (projectTypeFilter !== 'all') {
       if (projectTypeFilter === 'Others') {
-        filteredProjects = filteredProjects.filter(project =>
-          project.CM_Project_Type !== 'Web Application' &&
-          project.CM_Project_Type !== 'Mobile Application' &&
-          project.CM_Project_Type !== 'Web Development'
-        );
+        filteredProjects = filteredProjects.filter(project => {
+          const type = project.CM_Project_Type?.trim();
+          return (
+            type !== 'Web Application' &&
+            type !== 'Mobile Application' &&
+            type !== 'Web Development'
+          );
+        });
       } else {
         filteredProjects = filteredProjects.filter(project =>
-          project.CM_Project_Type === projectTypeFilter
+          project.CM_Project_Type?.trim() === projectTypeFilter
         );
       }
     }
@@ -317,10 +319,9 @@ export default function ProjectsTab({
     // Apply project progress filter
     if (projectProgressFilter !== 'all') {
       filteredProjects = filteredProjects.filter(project => {
-        const totalTasks = parseInt(project.totalTasks) || 0;
-        const completedTasks = parseInt(project.completedTasks) || 0;
-        const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-        const isCompleted = (totalTasks > 0 && progress === 100) || (project.CM_Status === 'Completed');
+        const hasFeedback = parseInt(project.feedbackCount || 0) > 0;
+        const noPendingTasks = parseInt(project.pendingTasks || 0) === 0;
+        const isCompleted = hasFeedback && noPendingTasks;
         return projectProgressFilter === 'Completed' ? isCompleted : !isCompleted;
       });
     }
@@ -393,17 +394,21 @@ export default function ProjectsTab({
 
   const projectTypeCounts = useMemo(() => {
     const counts = {
-      'Kilo Watts': 0,
-      'Mega Watts': 0,
+      'Web Application': 0,
+      'Mobile Application': 0,
+      'Web Development': 0,
       'Others': 0,
       'total': projects.length
     };
 
     projects.forEach(project => {
-      if (project.CM_Project_Type === 'Kilo Watts') {
-        counts['Kilo Watts']++;
-      } else if (project.CM_Project_Type === 'Mega Watts') {
-        counts['Mega Watts']++;
+      const type = project.CM_Project_Type?.trim();
+      if (type === 'Web Application') {
+        counts['Web Application']++;
+      } else if (type === 'Mobile Application') {
+        counts['Mobile Application']++;
+      } else if (type === 'Web Development') {
+        counts['Web Development']++;
       } else {
         counts['Others']++;
       }
@@ -416,10 +421,9 @@ export default function ProjectsTab({
   const progressCounts = useMemo(() => {
     const counts = { 'In Progress': 0, 'Completed': 0, 'all': projects.length };
     projects.forEach(project => {
-      const totalTasks = parseInt(project.totalTasks) || 0;
-      const completedTasks = parseInt(project.completedTasks) || 0;
-      const progress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
-      const isCompleted = (totalTasks > 0 && progress === 100) || (project.CM_Status === 'Completed');
+      const hasFeedback = parseInt(project.feedbackCount || 0) > 0;
+      const noPendingTasks = parseInt(project.pendingTasks || 0) === 0;
+      const isCompleted = hasFeedback && noPendingTasks;
       if (isCompleted) {
         counts['Completed']++;
       } else {
@@ -577,9 +581,16 @@ export default function ProjectsTab({
 
         {/* Status and Type Row */}
         <div className="flex flex-wrap gap-1.5 mb-2">
-          <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(project.CM_Status)}`}>
-            {getStatusIcon(project.CM_Status)} {project.CM_Status}
-          </span>
+          {(() => {
+            const hasFeedback = parseInt(project.feedbackCount || 0) > 0;
+            const noPendingTasks = parseInt(project.pendingTasks || 0) === 0;
+            const effectiveStatus = (hasFeedback && noPendingTasks) ? 'Completed' : (project.CM_Status === 'Completed' ? 'Active' : (project.CM_Status || 'Active'));
+            return (
+              <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(effectiveStatus)}`}>
+                {getStatusIcon(effectiveStatus)} {effectiveStatus}
+              </span>
+            );
+          })()}
           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${project.CM_Project_Type === 'Web Application'
             ? 'bg-yellow-100 text-yellow-800 border border-yellow-200'
             : project.CM_Project_Type === 'Mobile Application'
@@ -1137,7 +1148,7 @@ export default function ProjectsTab({
       {!isMobile && (
         <div className="overflow-x-auto">
           <table className="w-full divide-y divide-gray-200">
-            <thead className="bg-gradient-to-r from-slate-50 to-slate-100 border-b border-gray-200">
+            <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
               <tr>
                 <th
                   scope="col"
@@ -1255,9 +1266,16 @@ export default function ProjectsTab({
                     </td>
 
                     <td className="px-2 sm:px-4 py-3 text-xs sm:text-sm">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(project.CM_Status)}`}>
-                        {project.CM_Status}
-                      </span>
+                      {(() => {
+                        const hasFeedback = parseInt(project.feedbackCount || 0) > 0;
+                        const noPendingTasks = parseInt(project.pendingTasks || 0) === 0;
+                        const effectiveStatus = (hasFeedback && noPendingTasks) ? 'Completed' : (project.CM_Status === 'Completed' ? 'Active' : (project.CM_Status || 'Active'));
+                        return (
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(effectiveStatus)}`}>
+                            {effectiveStatus}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     <td className="hidden sm:table-cell px-2 sm:px-4 py-3 text-xs sm:text-sm font-medium text-gray-900">

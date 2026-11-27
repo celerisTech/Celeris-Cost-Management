@@ -20,11 +20,15 @@ import {
     Phone,
     Building2,
     MessageSquare,
-    Eye
+    Eye,
+    FileSpreadsheet,
+    Edit2
 } from "lucide-react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { format } from "date-fns";
+import VisitFormModal from "../crm/components/VisitFormModal";
+import { useAuthStore } from "../../store/useAuthScreenStore";
 
 const formatTime = (timeStr) => {
     if (!timeStr) return "";
@@ -57,7 +61,7 @@ const StatusBadge = ({ status }) => {
     );
 };
 
-const FollowupCard = ({ item, index }) => {
+const FollowupCard = ({ item, index, onUpdate }) => {
     return (
         <motion.div
             initial={{ opacity: 0, y: 15 }}
@@ -70,7 +74,19 @@ const FollowupCard = ({ item, index }) => {
                     <User size={16} className="text-slate-500" />
                     {item.CM_Client_Name}
                 </h3>
-                <StatusBadge status={item.CM_Visit_Status} />
+                <div className="flex items-center gap-2">
+                    <StatusBadge status={item.CM_Visit_Status} />
+                    {onUpdate && (
+                        <button
+                            type="button"
+                            onClick={() => onUpdate(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                        >
+                            <Edit2 size={12} />
+                            <span>Update</span>
+                        </button>
+                    )}
+                </div>
             </div>
 
             {item.CM_Company_Name && (
@@ -123,6 +139,143 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
     const [searchTerm, setSearchTerm] = useState("");
     const [filterExecutive, setFilterExecutive] = useState("All");
     const [filterStatus, setFilterStatus] = useState("All");
+    const [exporting, setExporting] = useState(false);
+    const { user } = useAuthStore();
+    const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
+    const [selectedVisitForModal, setSelectedVisitForModal] = useState(null);
+    const [preselectedLead, setPreselectedLead] = useState(null);
+    const [preselectedLeadId, setPreselectedLeadId] = useState(null);
+
+    const handleOpenUpdate = async (item) => {
+        const isLeadOnly = item.source_type === 'lead' || String(item.CM_Visit_ID || "").startsWith('L-');
+        if (isLeadOnly) {
+            setSelectedVisitForModal(null);
+            setPreselectedLead(item);
+            setPreselectedLeadId(item.CM_Lead_ID);
+            setIsVisitModalOpen(true);
+            return;
+        }
+
+        // Hydrate immediately with available row info
+        setSelectedVisitForModal(item);
+        setPreselectedLead(item);
+        setPreselectedLeadId(item.CM_Lead_ID);
+        setIsVisitModalOpen(true);
+
+        // Fetch full visit object
+        try {
+            const res = await fetch(`/api/sales-visits?visitId=${item.CM_Visit_ID}`);
+            if (res.ok) {
+                const fullVisit = await res.json();
+                if (fullVisit && !fullVisit.error && isMountedRef.current) {
+                    setSelectedVisitForModal(fullVisit);
+                }
+            }
+        } catch (err) {
+            console.error("Error loading visit details:", err);
+        }
+    };
+
+    const handleExportExcel = async () => {
+        try {
+            setExporting(true);
+            const XLSX = await import("xlsx");
+            const wb = XLSX.utils.book_new();
+
+            const formatDateSafe = (dateVal, formatStr = "dd-MMM-yyyy") => {
+                if (!dateVal) return "-";
+                try {
+                    const d = new Date(dateVal);
+                    if (isNaN(d.getTime())) return "-";
+                    return format(d, formatStr);
+                } catch {
+                    return "-";
+                }
+            };
+
+            const dateRangeLabel = `${format(startDate, "dd-MMM-yyyy")} to ${format(endDate, "dd-MMM-yyyy")}`;
+            const reportTitle = activeTab === "pending" ? "SALES FOLLOW-UPS REPORT" : "SALES VISITS & CALLS REPORT";
+
+            const wsData = [
+                [reportTitle],
+                ["Date Range:", dateRangeLabel],
+                ["View Type:", activeTab === "pending" ? "Follow-ups" : "Visits & Calls"],
+                ["Executive Filter:", filterExecutive],
+                ["Status Filter:", filterStatus],
+                ["Total Records:", filteredData.length],
+                [],
+                [
+                    "S.No",
+                    "Visit Date",
+                    "Logged Time",
+                    "Client Name",
+                    "Company Name",
+                    "Phone",
+                    "City",
+                    "Purpose",
+                    "Remarks",
+                    "Executive",
+                    "Next Follow-up Date",
+                    "Next Follow-up Time",
+                    "Status"
+                ]
+            ];
+
+            filteredData.forEach((item, idx) => {
+                wsData.push([
+                    idx + 1,
+                    formatDateSafe(item.CM_Visit_Date, "dd-MMM-yyyy"),
+                    item.CM_Created_At ? formatDateSafe(item.CM_Created_At, "hh:mm a") : "-",
+                    item.CM_Client_Name || "-",
+                    item.CM_Company_Name || "Individual",
+                    item.CM_Phone || "-",
+                    item.CM_City || "-",
+                    item.CM_Purpose || "-",
+                    item.CM_Remarks || "-",
+                    item.Executive_Name || "Unassigned",
+                    item.CM_Next_Followup_Date ? formatDateSafe(item.CM_Next_Followup_Date, "dd-MMM-yyyy") : "-",
+                    item.CM_Next_Followup_Time ? formatTime(item.CM_Next_Followup_Time) : "-",
+                    item.CM_Visit_Status || "Follow-up Needed"
+                ]);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            ws['!cols'] = [
+                { wch: 6 },
+                { wch: 14 },
+                { wch: 13 },
+                { wch: 24 },
+                { wch: 24 },
+                { wch: 16 },
+                { wch: 16 },
+                { wch: 25 },
+                { wch: 35 },
+                { wch: 22 },
+                { wch: 20 },
+                { wch: 18 },
+                { wch: 18 }
+            ];
+
+            const sheetName = activeTab === "pending" ? "Follow-ups" : "Visits & Calls";
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+            const fileName = `Sales_${activeTab === "pending" ? "Followups" : "Visits"}_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
+            XLSX.writeFile(wb, fileName);
+        } catch (error) {
+            console.error("Error exporting to Excel:", error);
+            alert("Failed to export Excel file: " + (error?.message || error));
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    const isMountedRef = React.useRef(true);
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
 
     useEffect(() => {
         if (isOpen) {
@@ -131,27 +284,27 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
     }, [isOpen, startDate, endDate, activeTab]);
 
     const fetchData = async () => {
-        setLoading(true);
+        if (isMountedRef.current) setLoading(true);
         try {
             const startStr = format(startDate, "yyyy-MM-dd");
             const endStr = format(endDate, "yyyy-MM-dd");
             if (activeTab === "pending") {
                 const response = await fetch(`/api/sales-visits?type=pending-followups&fromDate=${startStr}&toDate=${endStr}`);
                 const result = await response.json();
-                if (Array.isArray(result)) {
+                if (isMountedRef.current && Array.isArray(result)) {
                     setFollowups(result);
                 }
             } else {
                 const response = await fetch(`/api/sales-visits?fromDate=${startStr}&toDate=${endStr}&limit=200`);
                 const result = await response.json();
-                if (result && Array.isArray(result.visits)) {
+                if (isMountedRef.current && result && Array.isArray(result.visits)) {
                     setHistory(result.visits);
                 }
             }
         } catch (error) {
-            console.error(`Error fetching follow-ups:`, error);
+            if (isMountedRef.current) console.error(`Error fetching follow-ups:`, error);
         } finally {
-            setLoading(false);
+            if (isMountedRef.current) setLoading(false);
         }
     };
 
@@ -194,23 +347,28 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
     const otherCount = baseFilteredData.filter(t => getStatus(t) !== "Follow-up Needed" && getStatus(t) !== "Interested" && getStatus(t) !== "Proposal Sent").length;
 
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 md:p-4 text-slate-800">
-                    {/* Backdrop */}
+        <>
+            <AnimatePresence>
+                {isOpen && (
                     <motion.div
+                        key="followups-modal-overlay"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={onClose}
-                        className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm"
-                    />
+                        className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 md:p-4 text-slate-800"
+                    >
+                        {/* Backdrop */}
+                        <div
+                            onClick={onClose}
+                            className="absolute inset-0 bg-slate-900/70 backdrop-blur-sm"
+                        />
 
-                    {/* Modal Content */}
-                    <motion.div
-                        initial={{ scale: 0.96, opacity: 0, y: 20 }}
-                        animate={{ scale: 1, opacity: 1, y: 0 }}
-                        exit={{ scale: 0.96, opacity: 0, y: 20 }}
+                        {/* Modal Content */}
+                        <motion.div
+                            key="followups-modal-content"
+                            initial={{ scale: 0.96, opacity: 0, y: 20 }}
+                            animate={{ scale: 1, opacity: 1, y: 0 }}
+                            exit={{ scale: 0.96, opacity: 0, y: 20 }}
                         className="relative w-full max-w-7xl max-h-[90vh] bg-white rounded-md shadow-md border border-slate-200 overflow-hidden flex flex-col"
                     >
                         {/* Header */}
@@ -264,28 +422,36 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                                 {/* Pending/History Toggle */}
                                 <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 flex-shrink-0">
                                     <button
-                                        onClick={() => {
-                                            setActiveTab("pending");
-                                            setStartDate(new Date());
-                                            setEndDate(new Date());
-                                        }}
+                                        onClick={() => setActiveTab("pending")}
                                         className={`flex justify-center items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${activeTab === 'pending' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}
                                     >
                                         <Clock size={14} className="sm:w-4 sm:h-4" />
                                         <span>Today's Follow-ups</span>
                                     </button>
                                     <button
-                                        onClick={() => {
-                                            setActiveTab("history");
-                                            setStartDate(new Date());
-                                            setEndDate(new Date());
-                                        }}
+                                        onClick={() => setActiveTab("history")}
                                         className={`flex justify-center items-center gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${activeTab === 'history' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200' : 'text-slate-600 hover:text-slate-800'}`}
                                     >
                                         <History size={14} className="sm:w-4 sm:h-4" />
                                         <span>Today's Visits & Calls</span>
                                     </button>
                                 </div>
+
+                                {/* Import Excel Button */}
+                                <button
+                                    type="button"
+                                    onClick={handleExportExcel}
+                                    disabled={exporting || filteredData.length === 0}
+                                    title="Import Excel"
+                                    className="flex items-center gap-1.5 px-3 py-1.5 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-50 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-all flex-shrink-0 cursor-pointer"
+                                >
+                                    {exporting ? (
+                                        <Loader2 size={15} className="animate-spin" />
+                                    ) : (
+                                        <FileSpreadsheet size={15} />
+                                    )}
+                                    <span>{exporting ? "Importing..." : "Import Excel"}</span>
+                                </button>
 
                                 <button
                                     onClick={onClose}
@@ -434,12 +600,13 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                                                     <th className="px-4 py-3.5 border-r border-slate-300">Purpose & Remarks</th>
                                                     <th className="px-4 py-3.5 border-r border-slate-300 w-44">Executive</th>
                                                     <th className="px-4 py-3.5 border-r border-slate-300 w-36 text-center">Next Follow-up</th>
-                                                    <th className="px-4 py-3.5 text-center w-36">Status</th>
+                                                    <th className="px-4 py-3.5 border-r border-slate-300 text-center w-36">Status</th>
+                                                    <th className="px-4 py-3.5 text-center w-28">Update</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 {filteredData.map((item, idx) => (
-                                                    <tr key={item.CM_Visit_ID} className="hover:bg-blue-50/40 border-b border-slate-200 transition-colors">
+                                                    <tr key={item.CM_Visit_ID || `visit-${idx}`} className="hover:bg-blue-50/40 border-b border-slate-200 transition-colors">
                                                             <td className="px-4 py-3 border-r border-slate-200 text-center text-slate-500 bg-slate-50 font-mono text-xs">{idx + 1}</td>
                                                             <td className="px-4 py-3 border-r border-slate-200 whitespace-nowrap">
                                                                 <div className="font-semibold">
@@ -494,8 +661,19 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                                                                     <span className="text-slate-300">—</span>
                                                                 )}
                                                             </td>
-                                                            <td className="px-4 py-3 text-center">
+                                                            <td className="px-4 py-3 border-r border-slate-200 text-center">
                                                                 <StatusBadge status={item.CM_Visit_Status} />
+                                                            </td>
+                                                            <td className="px-4 py-3 text-center">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleOpenUpdate(item)}
+                                                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-md text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer mx-auto"
+                                                                    title="Update Visit Log"
+                                                                >
+                                                                    <Edit2 size={13} />
+                                                                    <span>Update</span>
+                                                                </button>
                                                             </td>
                                                         </tr>
                                                 ))}
@@ -506,7 +684,7 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                                     <div className="block md:hidden p-3">
                                         <div className="grid grid-cols-1 gap-3">
                                             {filteredData.map((item, idx) => (
-                                                <FollowupCard key={item.CM_Visit_ID} item={item} index={idx} />
+                                                <FollowupCard key={item.CM_Visit_ID || `visit-card-${idx}`} item={item} index={idx} onUpdate={handleOpenUpdate} />
                                             ))}
                                         </div>
                                     </div>
@@ -524,8 +702,31 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                             )}
                         </div>
                     </motion.div>
-                </div>
+                </motion.div>
             )}
-        </AnimatePresence>
+            </AnimatePresence>
+
+            {/* Visit Update Modal */}
+            {isVisitModalOpen && (
+                <VisitFormModal
+                    key="visit-form-modal"
+                    isOpen={isVisitModalOpen}
+                    onClose={() => {
+                        setIsVisitModalOpen(false);
+                        setSelectedVisitForModal(null);
+                        setPreselectedLead(null);
+                        setPreselectedLeadId(null);
+                    }}
+                    selectedVisit={selectedVisitForModal}
+                    preselectedLeadId={preselectedLeadId}
+                    preselectedLead={preselectedLead}
+                    user={user}
+                    zIndex="z-[10000]"
+                    onSuccess={() => {
+                        fetchData();
+                    }}
+                />
+            )}
+        </>
     );
 }

@@ -159,22 +159,20 @@ const Signup = () => {
   };
 
   return (
-    <div className="w-full max-w-md space-y-6">
-      <div className="text-center space-y-3">
-        <h2 className="text-3xl font-bold text-gray-200">Create Account</h2>
-        <p className="text-gray-400">Enter your number to verify and set password</p>
-      </div>
-
+    <div className="w-full space-y-4">
       {/* Mobile Input */}
-      <div className="relative">
-        <TabletSmartphone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-yellow-500" />
+      <div className="flex items-stretch shadow-sm">
+        <div className="relative bg-[#f2c94c] text-slate-900 text-xs font-semibold px-3 py-2.5 w-28 shrink-0 flex items-center">
+          <span>Mobile No:</span>
+          <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+        </div>
         <input
           type="text"
           placeholder="Mobile Number"
           maxLength={10}
           value={formData.mobileNumber}
           onChange={(e) => handleChange('mobileNumber', e.target.value)}
-          className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-yellow-200 rounded-lg text-white placeholder-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all duration-200"
+          className="w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
         />
       </div>
 
@@ -184,11 +182,11 @@ const Signup = () => {
           type="button"
           onClick={sendOtp}
           disabled={loading || otpSent}
-          className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-all disabled:opacity-60 flex items-center justify-center"
+          className="w-full py-2.5 bg-[#006699] hover:bg-[#005580] text-white text-xs sm:text-sm font-medium transition-colors disabled:opacity-60 flex items-center justify-center cursor-pointer shadow-sm"
         >
           {loading ? (
             <>
-              <Loader2 className="animate-spin h-5 w-5 mr-2" /> Sending...
+              <Loader2 className="animate-spin h-4 w-4 mr-2" /> Sending...
             </>
           ) : otpSent ? (
             'OTP Sent'
@@ -200,66 +198,78 @@ const Signup = () => {
 
       {/* OTP Field */}
       {otpSent && (
-        <>
-          <input
-            type="text"
-            placeholder="Enter OTP"
-            value={formData.otp}
-            onChange={(e) => handleChange('otp', e.target.value)}
-            className="w-full p-3 bg-white/80 border border-green-300 rounded-lg text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-green-500"
-          />
+        <div className="space-y-3">
+          <div className="flex items-stretch shadow-sm">
+            <div className="relative bg-[#f2c94c] text-slate-900 text-xs font-semibold px-3 py-2.5 w-28 shrink-0 flex items-center">
+              <span>OTP:</span>
+              <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+            </div>
+            <input
+              type="text"
+              placeholder="Enter OTP"
+              value={formData.otp}
+              onChange={(e) => handleChange('otp', e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
+            />
+          </div>
           {!formData.otpVerified ? (
             <button
               type="button"
               onClick={verifyOtp}
-              className="w-full py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all"
+              className="w-full py-2.5 bg-[#006699] hover:bg-[#005580] text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer shadow-sm"
             >
               Verify OTP
             </button>
           ) : (
-            <div className="flex items-center justify-center text-green-500 gap-2">
-              <CheckCircle className="h-5 w-5" /> OTP Verified
+            <div className="flex items-center text-emerald-300 font-medium text-xs gap-2">
+              <CheckCircle className="h-4 w-4" /> OTP Verified
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* Password */}
       {formData.otpVerified && (
-        <>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-yellow-500" />
+        <div className="space-y-4">
+          <div className="flex items-stretch shadow-sm relative">
+            <div className="relative bg-[#f2c94c] text-slate-900 text-xs font-semibold px-3 py-2.5 w-28 shrink-0 flex items-center">
+              <span>Password:</span>
+              <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+            </div>
             <input
               type={showPassword ? 'text' : 'password'}
               placeholder="New Password"
               value={formData.password}
               onChange={(e) => handleChange('password', e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-yellow-200 rounded-lg text-white placeholder-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all duration-200"
+              className="w-full pl-3.5 pr-9 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-yellow-500"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1"
             >
-              {showPassword ? <EyeOff /> : <Eye />}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
 
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-yellow-500" />
+          <div className="flex items-stretch shadow-sm relative">
+            <div className="relative bg-[#f2c94c] text-slate-900 text-xs font-semibold px-3 py-2.5 w-28 shrink-0 flex items-center">
+              <span>Confirm:</span>
+              <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+            </div>
             <input
               type={showConfirmPassword ? 'text' : 'password'}
               placeholder="Confirm Password"
               value={formData.confirmPassword}
               onChange={(e) => handleChange('confirmPassword', e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-yellow-200 rounded-lg text-white placeholder-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all duration-200"
+              className="w-full pl-3.5 pr-9 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-yellow-500"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 p-1"
             >
-              {showConfirmPassword ? <EyeOff /> : <Eye />}
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
 
@@ -267,28 +277,28 @@ const Signup = () => {
             type="button"
             onClick={handleSignup}
             disabled={loading}
-            className="w-full py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-all disabled:opacity-60 flex items-center justify-center"
+            className="w-full py-2.5 bg-[#006699] hover:bg-[#005580] text-white text-xs sm:text-sm font-medium transition-colors disabled:opacity-60 flex items-center justify-center cursor-pointer shadow-sm"
           >
             {loading ? (
               <>
-                <Loader2 className="animate-spin h-5 w-5 mr-2" /> Creating Account...
+                <Loader2 className="animate-spin h-4 w-4 mr-2" /> Creating...
               </>
             ) : (
               'Set Password'
             )}
           </button>
-        </>
+        </div>
       )}
 
-      <p className="text-center text-gray-300">
-        Already have an account?{' '}
+      <div className="pt-2 text-center">
         <button
           onClick={() => setCurrentScreen('login')}
-          className="text-blue-400 font-medium hover:text-blue-300 transition-all"
+          className="text-xs text-white/85 hover:text-white hover:underline transition-all cursor-pointer"
+          type="button"
         >
-          Sign in
+          Already have an account? Back to Login
         </button>
-      </p>
+      </div>
     </div>
   );
 };

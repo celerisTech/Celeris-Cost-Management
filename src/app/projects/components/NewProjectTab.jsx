@@ -73,9 +73,9 @@ export default function NewProjectTab({
   // Cost estimation state
   const [costEstimationData, setCostEstimationData] = useState({
     projectDetails: {},
-    equipmentItems: [{ id: 1, name: '', quantity: 0, unitCost: 0, notes: '' }],
-    laborItems: [{ id: 1, position: '', hours: 0, rate: 0, notes: '' }],
-    otherItems: [{ id: 1, name: '', cost: 0, notes: '' }],
+    equipmentItems: [],
+    laborItems: [],
+    otherItems: [],
     totals: {
       equipmentTotal: 0,
       laborTotal: 0,
@@ -312,8 +312,8 @@ export default function NewProjectTab({
       const taskList = Array.isArray(data) ? data : [];
       setTasksHistory(taskList);
 
-      // If in edit mode and we have tasks, update the task forms
-      if (taskList.length > 0 && isEditMode) {
+      // If project has existing tasks, populate task forms with their IDs to update rather than duplicate
+      if (taskList.length > 0) {
         setTaskForms(taskList.map(task => ({
           CM_Task_ID: task.CM_Task_ID,
           CM_Task_Name: task.CM_Task_Name,
@@ -358,12 +358,20 @@ export default function NewProjectTab({
   };
 
   const toInputDate = (d) => {
-    if (!d) return "";
+    if (!d && d !== 0) return "";
+    if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    if (typeof d === "string") {
+      const ddmmyyyy = d.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (ddmmyyyy) {
+        return `${ddmmyyyy[3]}-${String(ddmmyyyy[2]).padStart(2, "0")}-${String(ddmmyyyy[1]).padStart(2, "0")}`;
+      }
+      if (d.includes("T")) return d.split("T")[0];
+    }
     const dd = new Date(d);
     if (isNaN(dd.getTime())) return "";
-    const yyyy = dd.getFullYear();
-    const mm = String(dd.getMonth() + 1).padStart(2, "0");
-    const ddv = String(dd.getDate()).padStart(2, "0");
+    const yyyy = dd.getUTCFullYear();
+    const mm = String(dd.getUTCMonth() + 1).padStart(2, "0");
+    const ddv = String(dd.getUTCDate()).padStart(2, "0");
     return `${yyyy}-${mm}-${ddv}`;
   };
 
@@ -415,7 +423,7 @@ export default function NewProjectTab({
       "CM_Project_ID",
     ];
 
-    keysToClear.forEach((k) => handleChange({ target: { name: k, value: "" } }));
+    keysToClear.forEach((k) => handleChange({ target: { name: k, value: k === "CM_Project_Type" ? "Web Development" : "" } }));
 
     setCreatedProjectId(null);
     setProjectMessage(null);
@@ -424,9 +432,9 @@ export default function NewProjectTab({
 
     setCostEstimationData({
       projectDetails: {},
-      equipmentItems: [{ id: 1, name: '', quantity: 0, unitCost: 0, notes: '' }],
-      laborItems: [{ id: 1, position: '', hours: 0, rate: 0, notes: '' }],
-      otherItems: [{ id: 1, name: '', cost: 0, notes: '' }],
+      equipmentItems: [],
+      laborItems: [],
+      otherItems: [],
       totals: {
         equipmentTotal: 0,
         laborTotal: 0,
@@ -450,39 +458,39 @@ export default function NewProjectTab({
   };
 
   const handleStepNavigation = (step) => {
-  let canNavigate = false;
+    let canNavigate = false;
 
-  switch (step) {
-    case 0:
-      canNavigate = true;
-      break;
-    case 1:
-      canNavigate = !!savedCustomer;
-      break;
-    case 2:
-    case 3:
-    case 4:
-    case 5:
-      canNavigate = !!createdProjectId;
-      break;
-    default:
-      canNavigate = false;
-  }
-
-  if (canNavigate) {
-    setActiveStep(step);
-  } else {
-    if (step === 1 && !savedCustomer) {
-      toast.error("⚠️ Please complete customer details first.");
-    } else if ([2, 3, 4, 5].includes(step) && !createdProjectId) {
-      toast.error("🚧 Please complete project details first.");
+    switch (step) {
+      case 0:
+        canNavigate = true;
+        break;
+      case 1:
+        canNavigate = !!savedCustomer;
+        break;
+      case 2:
+      case 3:
+      case 4:
+      case 5:
+        canNavigate = !!createdProjectId;
+        break;
+      default:
+        canNavigate = false;
     }
-  }
-};
+
+    if (canNavigate) {
+      setActiveStep(step);
+    } else {
+      if (step === 1 && !savedCustomer) {
+        toast.error("⚠️ Please complete customer details first.");
+      } else if ([2, 3, 4, 5].includes(step) && !createdProjectId) {
+        toast.error("🚧 Please complete project details first.");
+      }
+    }
+  };
 
   // Step Indicator Component
   const StepIndicator = ({ step }) => {
-    const steps = ["Customer Details", "Project Details", "Estimated Cost", "Milestones", "Tasks", "Success"];
+    const steps = ["Customer Details", "Project Details", "Estimated Cost", "Tasks", "Success"];
 
     return (
       <div className="w-full px-2">
@@ -503,7 +511,7 @@ export default function NewProjectTab({
               </div>
               <span className="text-xs font-medium text-gray-700">Customer</span>
             </div>
-            <div className="flex-1 h-1 mx-2 bg-gray-300">
+            <div className="flex-1 h-1 mx-1.5 bg-gray-300">
               <div className={`h-full ${step > 0 ? "bg-green-500" : "bg-gray-300"}`}></div>
             </div>
             <div className="text-center">
@@ -520,7 +528,7 @@ export default function NewProjectTab({
               </div>
               <span className="text-xs font-medium text-gray-700">Project</span>
             </div>
-            <div className="flex-1 h-1 mx-2 bg-gray-300">
+            <div className="flex-1 h-1 mx-1.5 bg-gray-300">
               <div className={`h-full ${step > 1 ? "bg-green-500" : "bg-gray-300"}`}></div>
             </div>
             <div className="text-center">
@@ -537,8 +545,9 @@ export default function NewProjectTab({
               </div>
               <span className="text-xs font-medium text-gray-700">Cost</span>
             </div>
-          </div>
-          <div className="flex items-center justify-between mb-4">
+            <div className="flex-1 h-1 mx-1.5 bg-gray-300">
+              <div className={`h-full ${step > 2 ? "bg-green-500" : "bg-gray-300"}`}></div>
+            </div>
             <div className="text-center">
               <div
                 className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium mx-auto mb-1 cursor-pointer ${step === 3
@@ -551,9 +560,9 @@ export default function NewProjectTab({
               >
                 {step > 3 ? "✓" : "4"}
               </div>
-              <span className="text-xs font-medium text-gray-700">Milestones</span>
+              <span className="text-xs font-medium text-gray-700">Tasks</span>
             </div>
-            <div className="flex-1 h-1 mx-2 bg-gray-300">
+            <div className="flex-1 h-1 mx-1.5 bg-gray-300">
               <div className={`h-full ${step > 3 ? "bg-green-500" : "bg-gray-300"}`}></div>
             </div>
             <div className="text-center">
@@ -567,23 +576,6 @@ export default function NewProjectTab({
                 onClick={() => handleStepNavigation(4)}
               >
                 {step > 4 ? "✓" : "5"}
-              </div>
-              <span className="text-xs font-medium text-gray-700">Tasks</span>
-            </div>
-            <div className="flex-1 h-1 mx-2 bg-gray-300">
-              <div className={`h-full ${step > 4 ? "bg-green-500" : "bg-gray-300"}`}></div>
-            </div>
-            <div className="text-center">
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium mx-auto mb-1 cursor-pointer ${step === 5
-                  ? "bg-blue-600 text-white shadow-lg"
-                  : step > 5
-                    ? "bg-green-500 text-white"
-                    : "bg-gray-200 text-gray-500"
-                  }`}
-                onClick={() => handleStepNavigation(5)}
-              >
-                {step > 5 ? "✓" : "6"}
               </div>
               <span className="text-xs font-medium text-gray-700">Success</span>
             </div>
@@ -635,7 +627,7 @@ export default function NewProjectTab({
               {isEditMode ? "Create New Project" : "Create New Project"}
             </h1>
             <div className="text-sm text-gray-600 bg-white/80 px-3 py-1.5 rounded-lg border border-gray-200">
-              Step {activeStep + 1} of 6
+              Step {activeStep + 1} of 5
             </div>
           </div>
           <StepIndicator step={activeStep} />
@@ -716,31 +708,16 @@ export default function NewProjectTab({
             setCostEstimationData={setCostEstimationData}
             createdProjectId={createdProjectId}
             form={form}
+            setForm={setForm}
+            handleChange={handleChange}
             setActiveStep={setActiveStep}
             handleStepNavigation={handleStepNavigation}
+            refreshProjects={refreshProjects}
           />
         )}
 
-        {/* Step 4: Milestones */}
+        {/* Step 4: Tasks */}
         {activeStep === 3 && (
-          <MilestoneCreationStep
-            form={form}
-            createdProjectId={createdProjectId}
-            setActiveStep={setActiveStep}
-            authUser={authUser}
-            resetAll={resetAll}
-            projectStartDate={createdProjectStartDate || form.CM_Planned_Start_Date}
-            projectEndDate={createdProjectEndDate || form.CM_Plenned_End_Date || form.CM_Planned_End_Date}
-            fetchMilestonesForProject={fetchMilestonesForProject}
-            existingMilestones={milestones}
-            isLoading={milestonesLoading}
-            error={milestonesError}
-            handleStepNavigation={handleStepNavigation}
-          />
-        )}
-
-        {/* Step 5: Tasks */}
-        {activeStep === 4 && (
           <TaskAssignmentStep
             form={form}
             createdProjectId={createdProjectId}
@@ -773,8 +750,8 @@ export default function NewProjectTab({
           />
         )}
 
-        {/* Step 6: Success */}
-        {activeStep === 5 && (
+        {/* Step 5: Success */}
+        {activeStep === 4 && (
           <SuccessStep
             isEditMode={isEditMode}
             createdProjectId={createdProjectId}

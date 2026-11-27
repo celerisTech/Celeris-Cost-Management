@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import LoadingState from "@/app/components/LoadingState";
 import {
   BarChart3, Calendar, User, Target, MapPin, CreditCard,
   TrendingUp, Download, Printer, FileText, ChevronRight,
-  Filter, Loader2, ArrowUpRight, ArrowDownRight, Users, CheckCircle2, AlertCircle, X
+  Filter, Loader2, ArrowUpRight, ArrowDownRight, Users, CheckCircle2, AlertCircle, X, Search
 } from "lucide-react";
 import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
@@ -261,39 +262,68 @@ export default function ReportsPage() {
   return (
     <div className="flex flex-col h-[100dvh] bg-white overflow-hidden">
       {/* Ribbon / Top Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between p-2 bg-white border-b border-slate-300 shadow-sm shrink-0 gap-2 overflow-x-auto">
-        <div className="flex items-center gap-2 whitespace-nowrap pl-2">
-          <BarChart3 className="h-5 w-5 text-blue-600" />
-          <h1 className="text-lg font-bold text-slate-800">Sales Reports & Analytics</h1>
+      <div className="bg-white border-b border-slate-300 p-2 sm:p-2.5 shadow-2xs shrink-0 flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5">
+        {/* Title & Actions Row (on < 2xl) */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 pl-1">
+            <div className="p-1.5 bg-blue-50 text-blue-600 rounded-sm border border-blue-100 shrink-0">
+              <BarChart3 className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 leading-tight">Sales Reports & Analytics</h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block">Track visits, executive performance, demos, and conversions</p>
+            </div>
+          </div>
+
+          {/* Export buttons on < 2xl screens */}
+          <div className="flex items-center gap-1.5 2xl:hidden">
+            <button
+              onClick={exportToExcel}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Export to Excel"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Excel</span>
+            </button>
+            <button
+              onClick={exportToPDF}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Export to PDF"
+            >
+              <FileText className="h-3.5 w-3.5 text-rose-600" />
+              <span>PDF</span>
+            </button>
+          </div>
         </div>
 
-        {/* Date Filter & Export */}
-        <div className="flex items-center gap-2">
+        {/* Filter Controls Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {activeTab === "Reports" && (
-            <div className="flex items-center gap-1 bg-slate-50 px-2 py-2 rounded border border-slate-300 shrink-0">
+            <div className="flex items-center bg-slate-50 px-2 py-1 rounded-xs border border-slate-300 shrink-0">
+              <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
               <input
                 type="text"
                 placeholder="Search..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-24 sm:w-32 placeholder-slate-400"
+                className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-24 sm:w-28 placeholder-slate-400"
               />
-              <div className="w-[1px] h-4 bg-slate-300 mx-1 shrink-0"></div>
+              <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
               <select
                 value={executiveFilter}
                 onChange={e => setExecutiveFilter(e.target.value)}
-                className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[100px] truncate"
+                className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[105px] truncate"
               >
                 <option value="All">All Executives</option>
                 {availableExecutives.map(exec => (
                   <option key={exec} value={exec}>{exec}</option>
                 ))}
               </select>
-              <div className="w-[1px] h-4 bg-slate-300 mx-1 shrink-0"></div>
+              <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
               <select
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value)}
-                className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer"
+                className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[95px] truncate"
               >
                 <option value="All">All Status</option>
                 <option value="Converted">Converted</option>
@@ -309,56 +339,90 @@ export default function ReportsPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-1">
+          {/* Date Range Picker */}
+          <div className="flex items-center bg-slate-50 px-2 py-1 rounded-xs border border-slate-300 shrink-0 gap-1.5">
+            <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             <input
               type="date"
               value={dateRange.from}
               onChange={e => setDateRange({ ...dateRange, from: e.target.value })}
-              className="bg-white px-3 py-3.5 border-2 border-slate-300 text-[11px] text-slate-700 outline-none h-6 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
             />
-            <span className="text-slate-500 text-[11px]">to</span>
+            <span className="text-slate-400 text-[11px] font-medium">to</span>
             <input
               type="date"
               value={dateRange.to}
               onChange={e => setDateRange({ ...dateRange, to: e.target.value })}
-              className="bg-white px-3 py-3.5 border-2 border-slate-300 text-[11px] text-slate-700 outline-none h-6 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
             />
             {(dateRange.from || dateRange.to) && (
-              <button onClick={() => setDateRange({ from: "", to: "" })} className="text-[10px] text-rose-600 px-1.5 font-bold hover:bg-rose-100 ml-1 h-6 border border-transparent rounded">CLEAR</button>
+              <button
+                onClick={() => setDateRange({ from: "", to: "" })}
+                className="text-[10px] text-rose-600 font-bold hover:bg-rose-100 px-1 py-0.5 rounded transition-colors ml-0.5"
+                title="Clear date range"
+              >
+                CLEAR
+              </button>
             )}
           </div>
 
-          <div className="flex gap-1">
-            <button onClick={() => {
-              const today = new Date().toISOString().split('T')[0];
-              setDateRange({ from: today, to: today });
-            }} className="h-7 px-2.5 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100 rounded-sm">Today</button>
-            <button onClick={() => {
-              const now = new Date();
-              const weekAgo = new Date();
-              weekAgo.setDate(now.getDate() - 7);
-              setDateRange({ from: weekAgo.toISOString().split('T')[0], to: now.toISOString().split('T')[0] });
-            }} className="h-7 px-2.5 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100 rounded-sm">7 Days</button>
+          {/* Quick Date Presets */}
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => {
+                const today = new Date().toISOString().split('T')[0];
+                setDateRange({ from: today, to: today });
+              }}
+              className="h-7 px-2.5 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100 rounded-xs transition-colors"
+            >
+              Today
+            </button>
+            <button
+              onClick={() => {
+                const now = new Date();
+                const weekAgo = new Date();
+                weekAgo.setDate(now.getDate() - 7);
+                setDateRange({ from: weekAgo.toISOString().split('T')[0], to: now.toISOString().split('T')[0] });
+              }}
+              className="h-7 px-2.5 bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100 rounded-xs transition-colors"
+            >
+              7 Days
+            </button>
           </div>
 
-          <div className="flex gap-1 ml-auto sm:ml-2 border-l border-slate-300 pl-2">
-            <button onClick={exportToExcel} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 text-[11px] font-bold rounded-sm transition-colors">
-              <Download className="h-3 w-3 text-emerald-600" /> Excel
+          {/* Export buttons on 2xl+ */}
+          <div className="hidden 2xl:flex items-center gap-1.5 border-l border-slate-300 pl-2 shrink-0">
+            <button
+              onClick={exportToExcel}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Export to Excel"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Excel</span>
             </button>
-            <button onClick={exportToPDF} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 text-[11px] font-bold rounded-sm transition-colors">
-              <FileText className="h-3 w-3 text-rose-600" /> PDF
+            <button
+              onClick={exportToPDF}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 text-[11px] font-bold rounded-xs shadow-2xs transition-colors"
+              title="Export to PDF"
+            >
+              <FileText className="h-3.5 w-3.5 text-rose-600" />
+              <span>PDF</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Top Tabs */}
-      <div className="flex items-end bg-white border-b border-slate-300 overflow-x-auto scrollbar-hide shrink-0 px-2 pt-2 flex gap-1">
+      <div className="flex items-end bg-white border-b border-slate-300 overflow-x-auto scrollbar-none shrink-0 px-2 pt-1.5 gap-1">
         {TABS.map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center justify-center min-w-[100px] px-3 py-1 text-[12px] font-bold px-4 py-2 text-xs font-bold border-b-2 transition-colors ${activeTab === tab.id ? "border-blue-600 text-blue-700 bg-blue-50" : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"}`}
+            className={`flex items-center justify-center min-w-[90px] sm:min-w-[100px] px-3 py-1.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === tab.id
+                ? "border-blue-600 text-blue-700 bg-blue-50/60"
+                : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+            }`}
           >
             {tab.label}
           </button>
@@ -369,10 +433,7 @@ export default function ReportsPage() {
       <div className="flex-1 overflow-hidden p-2 pb-0">
         <div className="h-full bg-white border border-slate-300 shadow-sm flex flex-col overflow-hidden">
           {loading ? (
-            <div className="flex flex-col items-center justify-center flex-1 text-slate-400">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-500 mb-2" />
-              <p className="font-bold text-xs">Generating report...</p>
-            </div>
+            <LoadingState fullscreen={false} message="Generating report..." />
           ) : !reportData ? (
             <div className="flex flex-col items-center justify-center flex-1 text-slate-400">
               <AlertCircle className="h-8 w-8 mb-2 text-slate-300" />
@@ -447,10 +508,10 @@ export default function ReportsPage() {
                 </table>
                   </div>
                   {filteredReports?.length > 0 && (
-                    <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-t border-slate-300 shrink-0">
-                      <div className="flex items-center gap-4">
+                    <div className="flex flex-col sm:flex-row items-center justify-between px-3 sm:px-4 py-2 bg-slate-50 border-t border-slate-300 shrink-0 gap-2">
+                      <div className="flex items-center gap-3 text-center sm:text-left flex-wrap">
                         <div className="text-[11px] text-slate-600">
-                          Showing <span className="font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="font-bold">{Math.min(currentPage * itemsPerPage, filteredReports?.length)}</span> of <span className="font-bold">{filteredReports?.length}</span> entries
+                          Showing <span className="font-bold text-slate-800">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="font-bold text-slate-800">{Math.min(currentPage * itemsPerPage, filteredReports?.length)}</span> of <span className="font-bold text-slate-800">{filteredReports?.length}</span> entries
                         </div>
                         <select
                           value={itemsPerPage}
@@ -471,7 +532,7 @@ export default function ReportsPage() {
                         <button 
                           onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                           disabled={currentPage === 1}
-                          className="px-2 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-50"
+                          className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           Prev
                         </button>
@@ -479,7 +540,7 @@ export default function ReportsPage() {
                         <button 
                           onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                           disabled={currentPage === totalPages}
-                          className="px-2 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-50"
+                          className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           Next
                         </button>
@@ -590,37 +651,38 @@ export default function ReportsPage() {
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-2 bg-black/40 backdrop-blur-sm">
           <div className="bg-white shadow-2xl w-full max-w-6xl h-[85vh] flex flex-col border border-slate-400">
             {/* Modal Header */}
-            <div className="px-3 py-2 border-b border-slate-300 bg-slate-100 flex items-center justify-between shadow-sm gap-2">
+            <div className="px-3 py-2 border-b border-slate-300 bg-slate-100 flex flex-wrap items-center justify-between shadow-sm gap-2">
               <h2 className="text-sm font-bold flex items-center gap-2 text-slate-800 whitespace-nowrap">
-                <Users className="h-4 w-4 text-emerald-600" />
-                {detailModalConfig.title}
+                <Users className="h-4 w-4 text-emerald-600 shrink-0" />
+                <span className="truncate max-w-[200px] sm:max-w-none">{detailModalConfig.title}</span>
               </h2>
 
-              <div className="flex-1 flex justify-end">
-                <div className="flex items-center gap-1 bg-white px-2 py-1 rounded border border-slate-300">
+              <div className="flex flex-wrap items-center justify-end gap-2 flex-1">
+                <div className="flex items-center gap-1 bg-white px-2 py-1 rounded border border-slate-300 shrink-0">
+                  <Search className="h-3.5 w-3.5 text-slate-400 mr-0.5 shrink-0" />
                   <input
                     type="text"
                     placeholder="Search..."
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
-                    className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-24 sm:w-32 placeholder-slate-400"
+                    className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-20 sm:w-28 placeholder-slate-400"
                   />
-                  <div className="w-[1px] h-4 bg-slate-300 mx-1"></div>
+                  <div className="w-[1px] h-3.5 bg-slate-300 mx-1 shrink-0"></div>
                   <select
                     value={executiveFilter}
                     onChange={e => setExecutiveFilter(e.target.value)}
-                    className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[100px] truncate"
+                    className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[95px] truncate"
                   >
                     <option value="All">All Executives</option>
                     {availableExecutives.map(exec => (
                       <option key={exec} value={exec}>{exec}</option>
                     ))}
                   </select>
-                  <div className="w-[1px] h-4 bg-slate-300 mx-1"></div>
+                  <div className="w-[1px] h-3.5 bg-slate-300 mx-1 shrink-0"></div>
                   <select
                     value={statusFilter}
                     onChange={e => setStatusFilter(e.target.value)}
-                    className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer"
+                    className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[90px] truncate"
                   >
                     <option value="All">All Status</option>
                     <option value="Converted">Converted</option>
@@ -635,22 +697,23 @@ export default function ReportsPage() {
                   </select>
                 </div>
 
-                <div className="flex gap-1 ml-2 shrink-0">
-                  <button onClick={exportDetailToExcel} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 text-[11px] font-bold rounded-sm transition-colors">
+                <div className="flex items-center gap-1 shrink-0">
+                  <button onClick={exportDetailToExcel} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 text-[11px] font-bold rounded-xs transition-colors shadow-2xs">
                     <Download className="h-3 w-3 text-emerald-600" /> Excel
                   </button>
-                  <button onClick={exportDetailToPDF} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 text-[11px] font-bold rounded-sm transition-colors">
+                  <button onClick={exportDetailToPDF} className="flex items-center gap-1 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 text-[11px] font-bold rounded-xs transition-colors shadow-2xs">
                     <FileText className="h-3 w-3 text-rose-600" /> PDF
                   </button>
                 </div>
-              </div>
 
-              <button
-                onClick={() => setDetailModalConfig({ ...detailModalConfig, isOpen: false })}
-                className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-600 shrink-0 ml-2"
-              >
-                <X className="h-4 w-4" />
-              </button>
+                <button
+                  onClick={() => setDetailModalConfig({ ...detailModalConfig, isOpen: false })}
+                  className="p-1 hover:bg-slate-200 rounded transition-colors text-slate-600 shrink-0 ml-1"
+                  title="Close modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* Modal Content */}

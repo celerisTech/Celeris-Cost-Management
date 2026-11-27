@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Loader2, ArrowLeft, LayoutDashboard, Calendar, DollarSign, Users, Package, Download, Clock, Zap, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Navbar from "@/app/components/Navbar";
+import LoadingState from "@/app/components/LoadingState";
 import ProjectInvoiceModal from "@/app/components/invoice/ProjectInvoiceModal";
 
 export default function ProjectDetails({ params }) {
@@ -44,14 +45,7 @@ export default function ProjectDetails({ params }) {
   }, [projectId]);
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-white">
-        <div className="p-6 bg-white rounded-lg shadow-lg text-center">
-          <Loader2 className="h-10 w-10 animate-spin text-orange-500 mx-auto mb-4" />
-          <span className="text-gray-700 font-medium">Loading Project Details...</span>
-        </div>
-      </div>
-    );
+    return <LoadingState message="Loading Project Details..." />;
   }
 
   if (error) {
@@ -547,7 +541,7 @@ export default function ProjectDetails({ params }) {
                     <div className="overflow-x-auto">
                       <table className="min-w-full divide-y divide-gray-200">
                         <thead>
-                          <tr className="bg-gray-50">
+                          <tr className="bg-white border-b border-slate-200 text-[#A64D20] text-xs font-bold uppercase tracking-wider">
                             <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product Name</th>
                             <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Total Qty</th>
                             <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Used Qty</th>
@@ -594,7 +588,7 @@ export default function ProjectDetails({ params }) {
                         <div className="overflow-x-auto">
                           <table className="min-w-full divide-y divide-gray-200">
                             <thead>
-                              <tr className="bg-gray-50">
+                              <tr className="bg-white border-b border-slate-200 text-[#A64D20] text-xs font-bold uppercase tracking-wider">
                                 <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product Name</th>
                                 <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Original</th>
                                 <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Used</th>
@@ -649,7 +643,7 @@ export default function ProjectDetails({ params }) {
                   <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-gray-200">
                       <thead>
-                        <tr className="bg-gray-50">
+                        <tr className="bg-white border-b border-slate-200 text-[#A64D20] text-xs font-bold uppercase tracking-wider">
                           <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Labor Code</th>
                           <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
                           <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Role</th>
@@ -710,7 +704,7 @@ export default function ProjectDetails({ params }) {
                     <div className="overflow-x-auto">
                       <table className="min-w-full divide-y divide-gray-200">
                         <thead>
-                          <tr className="bg-gray-50">
+                          <tr className="bg-white border-b border-slate-200 text-[#A64D20] text-xs font-bold uppercase tracking-wider">
                             <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
                             <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Labor Count</th>
                             <th scope="col" className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase">Present</th>

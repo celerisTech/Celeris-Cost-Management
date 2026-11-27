@@ -47,88 +47,79 @@ export default function AttendancePage() {
         : allTabs;
 
     return (
-        <div className="flex flex-col sm:flex-row h-screen bg-white overflow-x-hidden">
+        <div
+            className="flex h-screen text-[#0f2847]"
+            style={{
+                background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+            }}
+        >
             <Navbar />
 
             {/* Main Content */}
-            <div className="flex-1 overflow-y-auto">
-                <div className="mx-auto max-w-7xl h-full">
-                    <motion.div
-                        className="bg-white overflow-hidden min-h-[92vh] flex flex-col"
-                        initial={{ opacity: 0, scale: 0.99 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ duration: 0.3, ease: "easeOut" }}
-                    >
-                        {/* ---------- EXCEL BLUE HEADER BAR ---------- */}
-                        <div className="relative bg-white px-4 sm:px-8 py-6 text-black border-b-3 border-gray-600 shadow-md">
-                            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                                {/* Title & Icon */}
-                                <div className="flex items-center gap-4">
-                                    <div className="p-3 bg-white/10 rounded-xl border border-white/20 shadow-inner flex-shrink-0">
-                                        <FiGrid className="text-xl sm:text-xl text-black" />
-                                    </div>
-                                    <div>
-                                        <h1 className="text-xl sm:text-xl font-black text-black tracking-tight drop-shadow-sm mt-0.5">
-                                            Attendance Entry Register
-                                        </h1>
-                                    </div>
-                                </div>
+            <div className="flex-1 overflow-hidden h-[100dvh] flex flex-col">
+                {/* Sticky Top Header (matching Teams page) */}
+                <header
+                    className="sticky top-0 z-20 border-b border-slate-200/70 shadow-xs shrink-0"
+                    style={{
+                        background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+                    }}
+                >
+                    <div className="px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="p-2 bg-[#A64D20] rounded-full text-white shadow-sm shrink-0">
+                                <FiGrid className="h-4 w-4 sm:h-5 sm:w-5" />
+                            </div>
+                            <div className="min-w-0">
+                                <h1 className="text-sm sm:text-lg font-bold text-[#0f2847] tracking-tight truncate">
+                                    Attendance Entry Register
+                                </h1>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                    Manage daily attendance across permanent, office, temporary, contract &amp; labor teams
+                                </p>
+                            </div>
+                        </div>
 
-                                {/* Right Button */}
-                                <div className="flex sm:justify-end">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                                onClick={() => router.push("/labors/day-wise-report")}
+                                className="flex items-center justify-center bg-[#A64D20] hover:bg-[#8d3f19] text-white px-3.5 py-2 rounded-xs text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                            >
+                                <CheckSquare size={15} className="mr-1.5" />
+                                <span>Attendance Logs</span>
+                            </button>
+                        </div>
+                    </div>
+                </header>
+
+                <main className="flex-1 min-h-0 p-3 lg:p-4 flex flex-col gap-3 w-full overflow-hidden">
+                    {/* Tabs Header */}
+                    <div className="bg-white rounded-xs border border-slate-200 p-2 sm:p-2.5 shadow-2xs shrink-0">
+                        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                            {tabs.map((tab) => {
+                                const IconComponent = tab.icon;
+                                const isActive = activeTab === tab.id;
+
+                                return (
                                     <button
-                                        onClick={() => router.push("/labors/day-wise-report")}
-                                        className="
-                                            w-full sm:w-auto
-                                            flex items-center justify-center gap-2
-                                            px-5 py-2.5
-                                            bg-blue-600 hover:bg-blue-500
-                                            border border-blue-400
-                                            text-white text-xs sm:text-sm font-bold
-                                            rounded-xl shadow-md
-                                            transition-all duration-200 hover:shadow-lg active:scale-95
-                                            "
+                                        key={tab.id}
+                                        onClick={() => setActiveTab(tab.id)}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xs text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+                                            isActive
+                                                ? "bg-[#A64D20] text-white shadow-xs"
+                                                : "text-slate-600 hover:bg-slate-100 bg-slate-50 sm:bg-transparent"
+                                        }`}
                                     >
-                                        <CheckSquare size={16} />
-                                        <span>Attendance Logs</span>
+                                        <IconComponent className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-white" : "text-[#A64D20]"}`} />
+                                        <span className="truncate">{tab.label}</span>
                                     </button>
-                                </div>
-                            </div>
+                                );
+                            })}
                         </div>
+                    </div>
 
-                        {/* ---------- EXCEL SHEET TABS BAR ---------- */}
-                        <div className="bg-blue-50/70 border-b border-blue-200 px-1.5 sm:px-3 py-2">
-                            <div className="w-full">
-                                <div className="grid grid-cols-5 gap-1 sm:flex sm:items-center sm:gap-1.5">
-                                    {tabs.map((tab) => {
-                                        const IconComponent = tab.icon;
-                                        const isActive = activeTab === tab.id;
-
-                                        return (
-                                            <button
-                                                key={tab.id}
-                                                onClick={() => setActiveTab(tab.id)}
-                                                className={`
-                                                    flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2
-                                                    px-1 sm:px-4 py-1.5 sm:py-2 text-[10px] min-[380px]:text-xs sm:text-sm font-bold rounded-lg
-                                                    transition-all duration-200 border text-center w-full sm:w-auto
-                                                    ${isActive
-                                                        ? "bg-blue-500 text-white border-blue-500 shadow-sm"
-                                                        : "bg-white text-slate-700 border-blue-200 hover:bg-blue-100/60 hover:text-blue-800"
-                                                    }
-                                                `}
-                                            >
-                                                <IconComponent className={`text-xs sm:text-base flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-600'}`} />
-                                                <span className="truncate max-w-full leading-tight">{tab.label}</span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* ---------- TAB CONTENT ---------- */}
-                        <div className="p-2 sm:p-2 flex-1 bg-slate-50/40">
+                    {/* Tab Content */}
+                    <div className="flex-1 min-h-0 bg-white rounded-xs border border-slate-300 shadow-2xs flex flex-col overflow-hidden">
+                        <div className="flex-1 overflow-y-auto p-3 sm:p-4">
                             <AnimatePresence mode="wait">
                                 <motion.div
                                     key={activeTab}
@@ -136,14 +127,14 @@ export default function AttendancePage() {
                                     animate={{ opacity: 1, y: 0 }}
                                     exit={{ opacity: 0, y: -5 }}
                                     transition={{ duration: 0.2 }}
-                                    className="w-full h-full"
+                                    className="w-full"
                                 >
                                     {renderContent()}
                                 </motion.div>
                             </AnimatePresence>
                         </div>
-                    </motion.div>
-                </div>
+                    </div>
+                </main>
             </div>
         </div>
     );

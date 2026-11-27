@@ -1,65 +1,58 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useAuthStore } from "../../store/useAuthScreenStore";
 
 const Logo = ({ companyName, companyLogo, companyInitials, isSidebarOpen }) => {
   const { user } = useAuthStore();
+  const [imgError, setImgError] = useState(false);
 
   const allowedRoles = ["ROL000001", "ROL000002"];
   const canGoDashboard = allowedRoles.includes(user?.CM_Role_ID);
 
-  // 🌍 Detect user's preferred locale (fallback to 'en' if unavailable)
-  const userLocale = typeof window !== "undefined"
-    ? navigator.language || navigator.languages[0] || "en"
-    : "en";
-
-  // 📅 Format day & date using the user's locale
-  const today = new Date();
-  const day = today.toLocaleDateString(userLocale, { weekday: "long" });
-  const date = today.toLocaleDateString(userLocale, {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  const rawName = companyName || user?.CM_Company_Name || "Celeris Solutions";
+  const logoSrc = companyLogo || "/logo.png";
 
   const LogoContent = (
-    <>
-      <div
-        className={
-          isSidebarOpen
-            ? "h-15 w-15 flex items-center justify-center"
-            : "h-8 w-10 flex items-center justify-center"
-        }
-      >
-        <img
-          src={companyLogo || "/logo.png"}
-          className={
-            isSidebarOpen
-              ? "h-13 w-12 object-cover"
-              : "h-10 w-10 object-cover"
-          }
-          alt={companyName || user?.CM_Company_Name || "Company Logo"}
-        />
+    <div className={`flex items-center gap-2.5 ${isSidebarOpen ? "min-w-0" : "justify-center w-full"}`}>
+      {/* Real Company Logo Image */}
+      <div className="w-10 h-10 flex items-center justify-center shrink-0">
+        {!imgError ? (
+          <img
+            src={logoSrc}
+            alt={rawName}
+            onError={() => setImgError(true)}
+            className="w-9 h-9 object-contain drop-shadow-2xs"
+          />
+        ) : (
+          <div className="w-9 h-9 rounded-2xl bg-gradient-to-r from-blue-800 to-indigo-900 text-white flex items-center justify-center text-xs font-bold shadow-xs">
+            {companyInitials || "CS"}
+          </div>
+        )}
       </div>
 
       {isSidebarOpen && (
-        <div className="flex flex-col">
-          <span className="text-xl font-bold bg-pink-800 bg-clip-text text-transparent">
-            {companyName || user?.CM_Company_Name}
-          </span>
+        <div className="flex flex-col min-w-0 pr-1">
+          {rawName.split(" ").map((word, index) => (
+            <span
+              key={index}
+              className="text-[15px] font-bold tracking-[0.06em] text-[#0a2540] uppercase leading-tight"
+            >
+              {word}
+            </span>
+          ))}
         </div>
       )}
-    </>
+    </div>
   );
 
   if (canGoDashboard) {
     return (
       <Link
         href="/dashboard"
-        className={isSidebarOpen ? "flex items-center" : "flex justify-center w-full"}
-        aria-label={`Go to dashboard for ${companyName || user?.CM_Company_Name}`}
+        className={isSidebarOpen ? "flex items-center min-w-0" : "flex justify-center w-full"}
+        aria-label={`Go to dashboard for ${rawName}`}
       >
         {LogoContent}
       </Link>
@@ -68,12 +61,8 @@ const Logo = ({ companyName, companyLogo, companyInitials, isSidebarOpen }) => {
 
   return (
     <div
-      className={
-        isSidebarOpen
-          ? "flex items-center cursor-default"
-          : "flex justify-center w-full cursor-default"
-      }
-      aria-label={`Logo for ${companyName || user?.CM_Company_Name}`}
+      className={isSidebarOpen ? "flex items-center min-w-0 cursor-default" : "flex justify-center w-full cursor-default"}
+      aria-label={`Logo for ${rawName}`}
     >
       {LogoContent}
     </div>

@@ -1,33 +1,25 @@
 "use client";
 
 import React from "react";
-import { Menu, X  } from "lucide-react";
+import { Menu } from "lucide-react";
 
-const MobileToggle = ({ isSidebarOpen, onToggle, notifications = [], pendingCount = 0 }) => {
+const MobileToggle = ({ isSidebarOpen, onToggle, notificationsCount = 0, pendingCount = 0 }) => {
+  // When sidebar drawer is open on mobile, it has its own circular close button inside its header
+  if (isSidebarOpen) return null;
+
   return (
     <button
       type="button"
-      aria-label="Toggle menu"
+      aria-label="Open navigation menu"
       onClick={onToggle}
-      className="md:hidden fixed top-3 right-5 z-50 p-2 rounded-full bg-white text-gray-700 shadow border border-gray-200 hover:bg-gray-50"
+      className="md:hidden fixed top-2.5 right-3 z-30 flex items-center justify-center w-9 h-9 rounded-full bg-white/95 backdrop-blur-sm text-slate-700 shadow-md border border-slate-200 hover:bg-slate-50 active:scale-95 transition-all"
     >
-      {isSidebarOpen ? (
-        <X className="h-5 w-5" />
-      ) : (
-        <span className="relative">
-          <Menu className="h-5 w-5" />
-          {notifications?.length > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] leading-4 text-center">
-              {notifications.length > 99 ? "99+" : notifications.length}
-            </span>
-          )}
-          {pendingCount > 0 && (
-            <span className="absolute -top-4 -right-1 min-w-[18px] h-4 px-1 rounded-full bg-yellow-500 text-white text-[10px] leading-4 text-center">
-              {pendingCount > 99 ? "99+" : pendingCount}
-            </span>
-          )}
+      <Menu className="h-4.5 w-4.5 text-slate-700" />
+      {(notificationsCount > 0 || pendingCount > 0) && (
+        <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
         </span>
-
       )}
     </button>
   );

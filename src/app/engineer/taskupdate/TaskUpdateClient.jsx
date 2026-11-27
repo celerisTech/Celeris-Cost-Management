@@ -2,11 +2,12 @@
 'use client';
 import LoadingState from "@/app/components/LoadingState";
 
-import { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '@/app/components/Navbar';
 import { useAuthStore } from '@/app/store/useAuthScreenStore';
 import { formatSentenceCase } from '@/app/utils/textUtils';
+import { PhoneCall, X, Plus, Trash2 } from 'lucide-react';
 
 export default function EngineerUpdatePage() {
   const searchParams = useSearchParams();
@@ -14,7 +15,7 @@ export default function EngineerUpdatePage() {
   const projectName = searchParams.get('projectName');
 
   const { user } = useAuthStore();
-  const engineerId = user?.CM_User_ID;
+  const engineerId = user?.CM_User_ID || user?.id || user?.userId || user?.user_id;
 
   const [tasks, setTasks] = useState([]);
   const [milestones, setMilestones] = useState([]);
@@ -44,12 +45,14 @@ export default function EngineerUpdatePage() {
     updateDate: '',
   });
   const [previewImage, setPreviewImage] = useState(null);
+  const [followUpModalTask, setFollowUpModalTask] = useState(null);
 
   // New state for search and filtering
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMilestone, setSelectedMilestone] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [viewMode, setViewMode] = useState('board');
 
   // Calculate delay days for a task based on actual completion/update
   const calculateDelayDays = (dueDate, completionDate) => {
@@ -73,6 +76,18 @@ export default function EngineerUpdatePage() {
   const validateWorkHours = (hours) => {
     const numHours = parseFloat(hours);
     return numHours >= 0 && numHours <= 24;
+  };
+
+  // Get effective status of a task taking into account stage & updates
+  const getTaskEffectiveStatus = (task, latestUpdate) => {
+    if (!task) return 'Pending';
+    if (task.stage_name === 'Deployment' || task.CM_Deployment_Status) {
+      return task.CM_Deployment_Status || task.task_status || (latestUpdate?.CM_Status || 'Pending');
+    }
+    if (task.stage_name === 'Testing' || (task.CM_Testing_Status && !task.CM_Deployment_Status)) {
+      return task.CM_Testing_Status || task.task_status || (latestUpdate?.CM_Status || 'Pending');
+    }
+    return latestUpdate?.CM_Status || task.task_status || 'Pending';
   };
 
   // Filter tasks based on search term, milestone, and status
@@ -186,6 +201,21 @@ export default function EngineerUpdatePage() {
 
     return grouped;
   }, [filteredTasks]);
+
+  // Stage categorization
+  const getTaskStage = (task) => {
+    if (task.stage_name === 'Deployment' || task.CM_Deployment_Status) {
+      return 'Deployment';
+    }
+    if (task.stage_name === 'Testing' || (task.CM_Testing_Status && !task.CM_Deployment_Status)) {
+      return 'Testing';
+    }
+    return 'Development';
+  };
+
+  const devTasks = useMemo(() => filteredTasks.filter(t => getTaskStage(t) === 'Development'), [filteredTasks]);
+  const testingTasks = useMemo(() => filteredTasks.filter(t => getTaskStage(t) === 'Testing'), [filteredTasks]);
+  const deploymentTasks = useMemo(() => filteredTasks.filter(t => getTaskStage(t) === 'Deployment'), [filteredTasks]);
 
   // Calculate project statistics including delays (only for assigned tasks)
   const projectStats = useMemo(() => {
@@ -361,18 +391,38 @@ export default function EngineerUpdatePage() {
     fetchData();
   }, [projectId, engineerId]);
 
-  const handleUpdateProducts = (proj) => {
-    router.push(`/engineer/productupdate?projectId=${proj.CM_Project_ID}&projectName=${encodeURIComponent(proj.CM_Project_Name)}`);
-  };
-
   const handleUpdateTask = (task) => {
     setUpdatingTask(task);
+
+    let initialFollowUps = [];
+    if (task.CM_Follow_Ups) {
+      try {
+        initialFollowUps = typeof task.CM_Follow_Ups === 'string' ? JSON.parse(task.CM_Follow_Ups) : task.CM_Follow_Ups;
+      } catch (e) {}
+    }
+    if (!Array.isArray(initialFollowUps) || initialFollowUps.length === 0) {
+      if (task.CM_Customer_Name || task.CM_Customer_Phone || task.CM_Follow_Up_Notes) {
+        initialFollowUps = [{
+          name: task.CM_Customer_Name || '',
+          phone: task.CM_Customer_Phone || '',
+          notes: task.CM_Follow_Up_Notes || ''
+        }];
+      } else {
+        initialFollowUps = [{ name: '', phone: '', notes: '' }];
+      }
+    }
+
     setUpdateData({
-      status: '',
-      remarks: '',
+      status: task.task_status || '',
+      remarks: task.CM_Remarks || '',
       workHours: '',
       image: null,
       updateDate: new Date().toISOString().split('T')[0],
+      followUpNeeded: task.CM_Follow_Up_Needed === 'Yes' || false,
+      customerName: task.CM_Customer_Name || '',
+      customerPhone: task.CM_Customer_Phone || '',
+      followUpNotes: task.CM_Follow_Up_Notes || '',
+      followUps: initialFollowUps
     });
     setShowUpdateModal(true);
   };
@@ -426,6 +476,39 @@ export default function EngineerUpdatePage() {
     setIsSubmitting(true);
 
     try {
+      // Franchise Task submission
+      if (getTaskStage(updatingTask) === 'Franchise') {
+        const response = await fetch('/api/tasks/franchise', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'update',
+            taskCode: updatingTask.CM_Task_ID,
+            status: updateData.status || 'Pending',
+            remarks: updateData.remarks,
+            followUpNeeded: updateData.followUpNeeded ? 'Yes' : 'No',
+            customerName: updateData.followUps?.[0]?.name || updateData.customerName || '',
+            customerPhone: updateData.followUps?.[0]?.phone || updateData.customerPhone || '',
+            followUpNotes: updateData.followUps?.[0]?.notes || updateData.followUpNotes || '',
+            followUps: updateData.followUps || []
+          })
+        });
+
+        if (response.ok) {
+          showCustomAlert('Franchise task & follow-up updated successfully!', 'success');
+          setShowUpdateModal(false);
+          const taskRes = await fetch(`/api/engineer-projects/${projectId}/task?engineerId=${engineerId}`);
+          if (taskRes.ok) {
+            const taskData = await taskRes.json();
+            setTasks(taskData);
+          }
+        } else {
+          showCustomAlert('Failed to update franchise task', 'error');
+        }
+        setIsSubmitting(false);
+        return;
+      }
+
       const formData = new FormData();
       formData.append('projectId', projectId);
       formData.append('engineerId', engineerId);
@@ -522,30 +605,22 @@ export default function EngineerUpdatePage() {
 
   // Get delay information for a specific task based on actual updates
   const getTaskDelayInfo = (task) => {
-    if (!task) return { isDelayed: false, delayDays: 0, latestStatus: 'Not Updated' };
+    if (!task) return { isDelayed: false, delayDays: 0, latestStatus: 'Pending', lastUpdated: 'Never' };
 
     const latestUpdate = getLatestUpdate(task.CM_Task_ID);
-    const dueDate = new Date(task.CM_Due_Date);
     const now = new Date();
+    const effectiveStatus = getTaskEffectiveStatus(task, latestUpdate);
 
-    if (!latestUpdate) {
-      const delayDays = calculateDelayDays(task.CM_Due_Date, now.toISOString().split('T')[0]);
-
-      return {
-        isDelayed: delayDays > 0,
-        delayDays: delayDays,
-        latestStatus: "Not Started",
-        lastUpdated: 'Never'
-      };
+    let delayDays = 0;
+    if (effectiveStatus !== 'Completed') {
+      const compareDate = latestUpdate ? latestUpdate.CM_Update_Date : now.toISOString().split('T')[0];
+      delayDays = calculateDelayDays(task.CM_Due_Date, compareDate);
     }
-
-    const updateDate = latestUpdate.CM_Update_Date;
-    const delayDays = calculateDelayDays(task.CM_Due_Date, updateDate);
 
     return {
       isDelayed: delayDays > 0,
       delayDays: delayDays,
-      latestStatus: latestUpdate.CM_Status || "Not Updated",
+      latestStatus: effectiveStatus,
       lastUpdated: latestUpdate ? formatDateTime(latestUpdate.CM_Uploaded_At) : 'Never'
     };
   };
@@ -704,6 +779,165 @@ export default function EngineerUpdatePage() {
     }
   };
 
+  const renderTaskCard = (task, stageType) => {
+    const delayInfo = getTaskDelayInfo(task);
+    const taskUpdates = groupedTaskHistory[task.CM_Task_ID] || [];
+    const isExpanded = expandedTasks[task.CM_Task_ID];
+
+    return (
+      <div 
+        key={`card-${task.CM_Task_ID}`} 
+        className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-xs hover:shadow-md hover:border-slate-300 transition-all flex flex-col gap-3"
+      >
+        {/* Card Header: Task Title & Status Badges */}
+        <div className="flex justify-between items-start gap-2">
+          <div className="flex-1">
+            <h4 className="font-bold text-slate-900 text-sm leading-snug">
+              {task.CM_Task_Name}
+            </h4>
+            <div className="flex items-center gap-1.5 flex-wrap mt-1">
+              {(task.CM_Task_Type === 'Issues' || task.CM_Task_Type === 'Issue') ? (
+                <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                  ⚠️ Issue
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                  💻 Development
+                </span>
+              )}
+              {task.CM_Follow_Up_Needed === 'Yes' && (
+                <button
+                  type="button"
+                  onClick={() => setFollowUpModalTask(task)}
+                  className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-2xs transition-all cursor-pointer"
+                >
+                  <PhoneCall className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>View Follow-up Details</span>
+                </button>
+              )}
+              {task.CM_Milestone_Name && task.CM_Milestone_Name !== 'Franchise Follow-up' && (
+                <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                  📍 {task.CM_Milestone_Name}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-col items-end gap-1 flex-shrink-0">
+            {getStatusBadge(delayInfo.latestStatus)}
+            {delayInfo.isDelayed && delayInfo.latestStatus !== "Completed" && (
+              <span className="text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                {delayInfo.delayDays}d overdue
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Attachment button if available */}
+        {task.CM_Image_URL && (
+          <button 
+            type="button"
+            onClick={() => setPreviewImage(task.CM_Image_URL)}
+            className="self-start flex items-center gap-1 text-[11px] text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 hover:bg-blue-100 transition-colors"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            View Attachment
+          </button>
+        )}
+
+        {/* Date Info Grid */}
+        <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
+          <div>
+            <span className="font-semibold text-slate-700 block text-[11px]">Assign Date</span>
+            <span>{formatDate(task.CM_Assign_Date)}</span>
+          </div>
+          <div>
+            <span className="font-semibold text-slate-700 block text-[11px]">Due Date</span>
+            <span>{formatDate(task.CM_Due_Date)}</span>
+          </div>
+          <div className="col-span-2 pt-1 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-slate-700">Last Updated:</span>
+            <span className="text-slate-600">{delayInfo.lastUpdated}</span>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+          {taskUpdates.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => toggleTaskHistory(task.CM_Task_ID)}
+              className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded border border-slate-200 transition-colors shadow-xs"
+            >
+              {isExpanded ? 'Hide History' : `History (${taskUpdates.length})`}
+            </button>
+          ) : (
+            <span className="text-xs text-slate-400 italic">No updates yet</span>
+          )}
+
+          {delayInfo.latestStatus !== "Completed" ? (
+            <button
+              type="button"
+              onClick={() => handleUpdateTask(task)}
+              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded transition-colors shadow-xs ml-auto"
+            >
+              Update
+            </button>
+          ) : (
+            <span className="px-3 py-1 bg-slate-100 text-slate-400 text-xs font-medium rounded border border-slate-200 ml-auto">
+              Done
+            </span>
+          )}
+        </div>
+
+        {/* Expanded History */}
+        {isExpanded && taskUpdates.length > 0 && (
+          <div className="mt-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex flex-col gap-2">
+            <div className="flex justify-between items-center border-b border-slate-200 pb-1">
+              <h5 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Update History</h5>
+              <span className="text-[10px] font-medium text-slate-500">{taskUpdates.length} update{taskUpdates.length !== 1 ? 's' : ''}</span>
+            </div>
+            {taskUpdates.map((update, idx) => (
+              <div key={update.CM_Update_ID || idx} className="bg-white p-2.5 border border-slate-200 rounded shadow-xs text-[11px] flex flex-col gap-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-slate-800">{formatDateTime(update.CM_Update_Date)}</span>
+                  {getStatusBadge(update.CM_Status)}
+                </div>
+                <div className="flex gap-4 text-slate-600">
+                  <p><span className="font-semibold text-slate-700">Hours:</span> {update.CM_Work_Hours || '0.00'}h</p>
+                  <p><span className="font-semibold text-slate-700">By:</span> {update.CM_Uploaded_By || 'System'}</p>
+                </div>
+                <p className="text-slate-600 bg-slate-50 p-1.5 rounded border border-slate-100">
+                  <span className="font-semibold text-slate-700 block mb-0.5">Remarks:</span>
+                  {update.CM_Remarks || '-'}
+                </p>
+                <div className="flex justify-end items-center mt-1 pt-1.5 border-t border-slate-100 gap-2">
+                  {update.CM_Image_URL && (
+                    <button 
+                      type="button"
+                      onClick={() => setPreviewImage(update.CM_Image_URL)}
+                      className="text-blue-600 font-medium hover:underline flex items-center gap-1 bg-transparent border-none p-0 cursor-zoom-in"
+                    >
+                      View Image
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleEditUpdate(update, task)}
+                    className="text-[10px] px-2 py-0.5 bg-emerald-50 text-emerald-700 font-medium rounded border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-screen">
       <Navbar />
@@ -733,16 +967,27 @@ export default function EngineerUpdatePage() {
         {/* Toolbar (Header & Filters) - Excel Style */}
         <div className="mb-4 mt-2 flex flex-col md:flex-row items-center justify-between gap-3 bg-white p-2">
           {/* Left: Title & Stats */}
-          <div className="flex items-center gap-4 border-r border-slate-300 pr-4">
+          <div className="flex items-center gap-3 border-r border-slate-300 pr-4 flex-wrap">
             <h2 className="text-md font-bold text-slate-800 tracking-tight whitespace-nowrap">
               Assigned Tasks
             </h2>
-            <div className="flex items-center gap-3 text-sm">
-              <div className="flex items-center gap-1">
-                <span className="font-semibold text-slate-700">Total:</span>
-                <span className="text-slate-600">{tasks.length}</span>
-              </div>
+            <div className="flex items-center gap-1.5 text-xs bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
+              <span className="font-semibold text-slate-700">Total:</span>
+              <span className="font-bold text-slate-900">{filteredTasks.length}</span>
             </div>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200 text-blue-700">
+              <span className="font-semibold">Dev:</span>
+              <span className="font-bold">{devTasks.length}</span>
+            </div>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 text-amber-800">
+              <span className="font-semibold">Testing:</span>
+              <span className="font-bold">{testingTasks.length}</span>
+            </div>
+            <div className="hidden sm:flex items-center gap-1.5 text-xs bg-purple-50 px-2.5 py-0.5 rounded-full border border-purple-200 text-purple-700">
+              <span className="font-semibold">Deployment:</span>
+              <span className="font-bold">{deploymentTasks.length}</span>
+            </div>
+
           </div>
 
           {/* Right: Filters */}
@@ -802,13 +1047,129 @@ export default function EngineerUpdatePage() {
               </svg>
               Clear
             </button>
+
+            {/* View Switcher: Board (3 Columns) vs Table */}
+            <div className="flex items-center bg-slate-100 p-0.5 rounded border border-slate-300 ml-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('board')}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
+                  viewMode === 'board'
+                    ? 'bg-white text-blue-600 shadow-xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="3-Column Board View"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+                </svg>
+                Board
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`px-2.5 py-1.5 text-xs font-semibold rounded transition-colors flex items-center gap-1 ${
+                  viewMode === 'table'
+                    ? 'bg-white text-blue-600 shadow-xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Table View"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+                Table
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Tasks List - Excel-style Table View (Desktop) & Grid (Mobile) */}
+        {/* Tasks List - 3 Columns (Development, Testing, Deployment) or Table View */}
         <div className="mb-8">
           {filteredTasks.length > 0 ? (
-            <>
+            viewMode === 'board' ? (
+              /* Board View: 3 Columns (Development, Testing, Deployment) */
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 items-start">
+                {/* 1st Column: Development */}
+                <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 flex flex-col min-h-[500px] shadow-xs">
+                  {/* Column Header */}
+                  <div className="p-3 bg-white rounded-lg border-l-4 border-l-blue-600 border border-slate-200/80 shadow-xs flex items-center justify-between mb-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">💻</span>
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800">Development</h3>
+                    </div>
+                    <span className="text-white text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-600 shadow-xs">
+                      {devTasks.length}
+                    </span>
+                  </div>
+
+                  {/* Tasks List */}
+                  <div className="flex flex-col gap-3 flex-1 overflow-y-auto max-h-[750px] pr-1">
+                    {devTasks.length > 0 ? (
+                      devTasks.map(task => renderTaskCard(task, 'Development'))
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400 flex-1 border border-dashed border-slate-300 rounded-lg bg-white/60">
+                        <span className="text-2xl mb-1">💻</span>
+                        <p className="text-xs font-medium text-slate-500">No development tasks assigned</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2nd Column: Testing */}
+                <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 flex flex-col min-h-[500px] shadow-xs">
+                  {/* Column Header */}
+                  <div className="p-3 bg-white rounded-lg border-l-4 border-l-amber-500 border border-slate-200/80 shadow-xs flex items-center justify-between mb-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">🧪</span>
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800">Testing</h3>
+                    </div>
+                    <span className="text-white text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500 shadow-xs">
+                      {testingTasks.length}
+                    </span>
+                  </div>
+
+                  {/* Tasks List */}
+                  <div className="flex flex-col gap-3 flex-1 overflow-y-auto max-h-[750px] pr-1">
+                    {testingTasks.length > 0 ? (
+                      testingTasks.map(task => renderTaskCard(task, 'Testing'))
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400 flex-1 border border-dashed border-slate-300 rounded-lg bg-white/60">
+                        <span className="text-2xl mb-1">🧪</span>
+                        <p className="text-xs font-medium text-slate-500">No testing tasks assigned</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3rd Column: Deployment */}
+                <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 flex flex-col min-h-[500px] shadow-xs">
+                  {/* Column Header */}
+                  <div className="p-3 bg-white rounded-lg border-l-4 border-l-purple-600 border border-slate-200/80 shadow-xs flex items-center justify-between mb-3.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg">🚀</span>
+                      <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800">Deployment</h3>
+                    </div>
+                    <span className="text-white text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-600 shadow-xs">
+                      {deploymentTasks.length}
+                    </span>
+                  </div>
+
+                  {/* Tasks List */}
+                  <div className="flex flex-col gap-3 flex-1 overflow-y-auto max-h-[750px] pr-1">
+                    {deploymentTasks.length > 0 ? (
+                      deploymentTasks.map(task => renderTaskCard(task, 'Deployment'))
+                    ) : (
+                      <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400 flex-1 border border-dashed border-slate-300 rounded-lg bg-white/60">
+                        <span className="text-2xl mb-1">🚀</span>
+                        <p className="text-xs font-medium text-slate-500">No deployment tasks assigned</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
               {/* Mobile Grid View */}
               <div className="md:hidden grid grid-cols-1 sm:grid-cols-2 gap-4 animate-slide-in">
                 {filteredTasks.map((task, index) => {
@@ -820,7 +1181,18 @@ export default function EngineerUpdatePage() {
                     <div key={`mobile-${task.CM_Task_ID}`} className="bg-white border border-slate-300 rounded-md shadow-sm p-4 flex flex-col gap-3">
                       <div className="flex justify-between items-start gap-2">
                         <div>
-                          <h3 className="font-bold text-blue-600 text-sm leading-tight">{task.CM_Task_Name}</h3>
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <h3 className="font-bold text-slate-900 text-sm leading-tight">{task.CM_Task_Name}</h3>
+                            {(task.CM_Task_Type === 'Issues' || task.CM_Task_Type === 'Issue') ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-xs">
+                                ⚠️ Issue
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 shadow-xs">
+                                💻 Development
+                              </span>
+                            )}
+                          </div>
                           {task.CM_Image_URL && (
                             <button 
                               onClick={() => setPreviewImage(task.CM_Image_URL)}
@@ -944,17 +1316,30 @@ export default function EngineerUpdatePage() {
                         <th className="px-3 py-2 text-center font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Action</th>
                       </tr>
                     </thead>
-                    {filteredTasks.map((task, index) => {
-                      const delayInfo = getTaskDelayInfo(task);
-                      const taskUpdates = groupedTaskHistory[task.CM_Task_ID] || [];
-                      const isExpanded = expandedTasks[task.CM_Task_ID];
+                    <tbody>
+                      {filteredTasks.map((task, index) => {
+                        const delayInfo = getTaskDelayInfo(task);
+                        const taskUpdates = groupedTaskHistory[task.CM_Task_ID] || [];
+                        const isExpanded = expandedTasks[task.CM_Task_ID];
 
-                      return (
-                        <tbody key={task.CM_Task_ID}>
+                        return (
+                          <React.Fragment key={task.CM_Task_ID}>
                           <tr className="border-b border-slate-300 hover:bg-slate-50 transition-colors odd:bg-white even:bg-slate-50">
                             <td className="px-3 py-2 border border-slate-300 font-medium text-blue-600">
                               <div className="flex flex-col items-start gap-1">
-                                <span>{task.CM_Task_Name}</span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-slate-900">{task.CM_Task_Name}</span>
+                                  {(task.CM_Task_Type === 'Issues' || task.CM_Task_Type === 'Issue') ? (
+                                    <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                                      ⚠️ Issue
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                                      💻 Development
+                                    </span>
+                                  )}
+
+                                </div>
                                 {task.CM_Image_URL && (
                                   <button 
                                     onClick={(e) => {
@@ -1076,13 +1461,15 @@ export default function EngineerUpdatePage() {
                               </td>
                             </tr>
                           )}
-                        </tbody>
-                      );
-                    })}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
                   </table>
                 </div>
               </div>
             </>
+            )
           ) : (
             <div className="text-center py-12">
               <svg className="mx-auto h-16 w-16 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1147,13 +1534,22 @@ export default function EngineerUpdatePage() {
                     required
                     value={updateData.status}
                     onChange={(e) => setUpdateData({ ...updateData, status: e.target.value })}
-                    className="w-full px-3 sm:px-4 py-2 border border-gray-300 text-black text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 transition"
+                    className="w-full px-3 sm:px-4 py-2 border border-gray-300 text-black text-xs sm:text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 transition text-slate-900 bg-white"
                   >
                     <option value="" disabled>Select a status</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="On Hold">On Hold</option>
-                    <option value="Pending">Pending</option>
+                    {getTaskStage(updatingTask) === 'Franchise' ? (
+                      <>
+                        <option value="Pending">Pending</option>
+                        <option value="Completed">Completed</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                        <option value="On Hold">On Hold</option>
+                        <option value="Pending">Pending</option>
+                      </>
+                    )}
                   </select>
 
                   {updateData.status === "Completed" && (
@@ -1171,9 +1567,129 @@ export default function EngineerUpdatePage() {
                   )}
                 </div>
 
+                {/* Customer Follow-up Section for Franchise Tasks */}
+                {getTaskStage(updatingTask) === 'Franchise' && (
+                  <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                          📞 Customer Follow-up Needed?
+                        </p>
+                        <p className="text-[11px] text-amber-700">Flag this customer for follow-up in the Franchise dashboard</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!updateData.followUpNeeded}
+                          onChange={(e) => setUpdateData({ ...updateData, followUpNeeded: e.target.checked })}
+                          className="sr-only peer"
+                        />
+                        <div className="w-10 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
+                      </label>
+                    </div>
+
+                    {updateData.followUpNeeded && (
+                      <div className="space-y-3 pt-2 border-t border-amber-200">
+                        {(updateData.followUps || [{ name: '', phone: '', notes: '' }]).map((fu, idx) => (
+                          <div key={idx} className="p-3 bg-white border border-amber-200 rounded-xl space-y-2.5 relative shadow-xs">
+                            <div className="flex items-center justify-between pb-1.5 border-b border-amber-100">
+                              <span className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                                <span className="w-4 h-4 rounded-full bg-amber-500 text-white flex items-center justify-center text-[10px] font-bold">
+                                  {idx + 1}
+                                </span>
+                                Follow-up Contact #{idx + 1}
+                              </span>
+                              {(updateData.followUps?.length > 1) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = updateData.followUps.filter((_, i) => i !== idx);
+                                    setUpdateData({ ...updateData, followUps: updated });
+                                  }}
+                                  className="text-slate-400 hover:text-rose-600 transition cursor-pointer text-[11px] font-semibold flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                                  <span>Remove</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Customer Name <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                required={updateData.followUpNeeded}
+                                value={fu.name || ''}
+                                onChange={(e) => {
+                                  const updated = [...(updateData.followUps || [])];
+                                  updated[idx] = { ...updated[idx], name: e.target.value };
+                                  setUpdateData({ ...updateData, followUps: updated });
+                                }}
+                                placeholder="e.g. John Doe / Client Name"
+                                className="w-full px-3 py-1.5 text-xs border border-amber-300 bg-white rounded-lg focus:ring-1 focus:ring-amber-500 outline-none text-slate-900 placeholder:text-slate-400"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Customer Phone / Mobile <span className="text-rose-500">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                required={updateData.followUpNeeded}
+                                value={fu.phone || ''}
+                                onChange={(e) => {
+                                  const updated = [...(updateData.followUps || [])];
+                                  updated[idx] = { ...updated[idx], phone: e.target.value };
+                                  setUpdateData({ ...updateData, followUps: updated });
+                                }}
+                                placeholder="10-digit mobile number"
+                                className="w-full px-3 py-1.5 text-xs border border-amber-300 bg-white rounded-lg focus:ring-1 focus:ring-amber-500 outline-none text-slate-900 placeholder:text-slate-400"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Follow-up Discussion Notes
+                              </label>
+                              <textarea
+                                rows="2"
+                                value={fu.notes || ''}
+                                onChange={(e) => {
+                                  const updated = [...(updateData.followUps || [])];
+                                  updated[idx] = { ...updated[idx], notes: e.target.value };
+                                  setUpdateData({ ...updateData, followUps: updated });
+                                }}
+                                placeholder="Customer requirement, next call date, quotation notes..."
+                                className="w-full px-3 py-1.5 text-xs border border-amber-300 bg-white rounded-lg focus:ring-1 focus:ring-amber-500 outline-none resize-none text-slate-900 placeholder:text-slate-400"
+                              />
+                            </div>
+                          </div>
+                        ))}
+
+                        {/* Add Another Follow-up Button */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const currentList = updateData.followUps || [];
+                            setUpdateData({
+                              ...updateData,
+                              followUps: [...currentList, { name: '', phone: '', notes: '' }]
+                            });
+                          }}
+                          className="w-full py-2 border border-dashed border-amber-400 hover:border-amber-600 bg-white hover:bg-amber-100/60 text-amber-800 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shadow-2xs"
+                        >
+                          <Plus className="w-3.5 h-3.5 text-amber-600" />
+                          <span>+ Add Another Follow-up</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <label htmlFor="workHours" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                    Work Hours * (0–24 hours)
+                    Work Hours {getTaskStage(updatingTask) === 'Franchise' ? '(optional)' : '*'} (0–24 hours)
                   </label>
                   <div className="relative">
                     <input
@@ -1183,7 +1699,7 @@ export default function EngineerUpdatePage() {
                       step="0.1"
                       min="0"
                       max="24"
-                      required
+                      required={getTaskStage(updatingTask) !== 'Franchise'}
                       value={updateData.workHours}
                       onChange={(e) => setUpdateData({ ...updateData, workHours: e.target.value })}
                       className="w-full px-3 sm:px-4 py-2 border text-black text-xs sm:text-sm border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition pr-12"
@@ -1530,7 +2046,117 @@ export default function EngineerUpdatePage() {
           </div>
         )}
 
-        {/* Image Preview Lightbox */}
+
+        {/* Customer Follow-up Details Modal */}
+        {followUpModalTask && (
+          <div 
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in"
+            onClick={() => setFollowUpModalTask(null)}
+          >
+            <div 
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden animate-in zoom-in-95"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-white/20 flex items-center justify-center">
+                    <PhoneCall className="w-4 h-4 text-white" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm leading-tight">Customer Follow-up Details</h4>
+                    <p className="text-[11px] text-emerald-100">{followUpModalTask.CM_Task_Name || 'Franchise Task'}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFollowUpModalTask(null)}
+                  className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4 text-white" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5 text-xs">
+                {(() => {
+                  let list = [];
+                  if (followUpModalTask.CM_Follow_Ups) {
+                    try {
+                      list = typeof followUpModalTask.CM_Follow_Ups === 'string'
+                        ? JSON.parse(followUpModalTask.CM_Follow_Ups)
+                        : followUpModalTask.CM_Follow_Ups;
+                    } catch (e) {}
+                  }
+                  if (!Array.isArray(list) || list.length === 0) {
+                    list = [{
+                      name: followUpModalTask.CM_Customer_Name,
+                      phone: followUpModalTask.CM_Customer_Phone,
+                      notes: followUpModalTask.CM_Follow_Up_Notes
+                    }];
+                  }
+
+                  return (
+                    <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+                      {list.map((item, idx) => (
+                        <div key={idx} className="p-3 bg-slate-50/80 border border-slate-200 rounded-xl space-y-2">
+                          {list.length > 1 && (
+                            <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200/80">
+                              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">
+                                {idx + 1}
+                              </span>
+                              <span className="font-bold text-[11px] text-slate-800">Follow-up Contact #{idx + 1}</span>
+                            </div>
+                          )}
+                          <div className="space-y-0.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Customer Name</span>
+                            <p className="text-xs font-semibold text-slate-900 bg-white border border-slate-200 rounded px-2.5 py-1.5">
+                              {item.name || 'Not specified'}
+                            </p>
+                          </div>
+                          <div className="space-y-0.5">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Mobile Number</span>
+                            <div className="flex items-center justify-between bg-white border border-slate-200 rounded px-2.5 py-1.5">
+                              <span className="text-xs font-semibold text-slate-900 font-mono">
+                                {item.phone || 'Not specified'}
+                              </span>
+                              {item.phone && (
+                                <a
+                                  href={`tel:${item.phone}`}
+                                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded transition-colors"
+                                >
+                                  <PhoneCall className="w-3 h-3" /> Call
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                          {item.notes && (
+                            <div className="space-y-0.5 pt-0.5">
+                              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Discussion Notes</span>
+                              <p className="text-[11px] text-slate-700 whitespace-pre-wrap bg-white p-2 rounded border border-slate-200">
+                                {item.notes}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                <div className="pt-2 flex justify-end border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setFollowUpModalTask(null)}
+                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+                {/* Image Preview Lightbox */}
         {previewImage && (
           <div 
             className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 p-4" 

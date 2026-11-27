@@ -3,6 +3,26 @@
 import { NextResponse, NextRequest } from "next/server";
 import getDb from "@/app/utils/db";
 
+function parseDateForDb(d: any) {
+  if (!d) return null;
+  if (typeof d === 'string') {
+    const trimmed = d.trim();
+    const ddmmyyyy = trimmed.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (ddmmyyyy) {
+      return `${ddmmyyyy[3]}-${ddmmyyyy[2].padStart(2, '0')}-${ddmmyyyy[1].padStart(2, '0')}`;
+    }
+    const yyyymmdd = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (yyyymmdd) {
+      return `${yyyymmdd[1]}-${yyyymmdd[2].padStart(2, '0')}-${yyyymmdd[3].padStart(2, '0')}`;
+    }
+  }
+  const date = new Date(d);
+  if (!isNaN(date.getTime())) {
+    return date.toISOString().split('T')[0];
+  }
+  return null;
+}
+
 export async function GET(request: NextRequest) {
   try {
     const db = await getDb();
@@ -23,7 +43,6 @@ export async function GET(request: NextRequest) {
         return res;
       } else {
         const res = NextResponse.json({ error: "Milestone not found." }, { status: 404 });
-
         res.headers.set('Cache-Control', 'no-store');
         return res;
       }
@@ -39,7 +58,6 @@ export async function GET(request: NextRequest) {
       return res;
     } else {
       const res = NextResponse.json({ error: "Project ID or Milestone ID is required." }, { status: 400 });
-
       res.headers.set('Cache-Control', 'no-store');
       return res;
     }
@@ -47,7 +65,6 @@ export async function GET(request: NextRequest) {
     console.error('Error fetching milestones:', error);
     const res = NextResponse.json(
       { error: 'Failed to fetch milestones.' },
-
       { status: 500 }
     );
     res.headers.set('Cache-Control', 'no-store');
@@ -114,72 +131,80 @@ export async function POST(request: Request) {
     const db = await getDb();
     const body = await request.json();
 
-    // Validate required fields
-    const requiredFields = [
-      "CM_Project_ID",
-      "CM_Milestone_Name",
-      "CM_Planned_Start_Date",
-      "CM_Planned_End_Date",
-      "CM_Created_By"
-    ];
+    // Validate required fields: Project ID and Milestone Name
+    let projectId = body.CM_Project_ID;
+    const milestoneName = body.CM_Milestone_Name;
 
-    const missing = requiredFields.filter(f => !body[f]);
-    if (missing.length) {
-      const res = NextResponse.json({ error: "Missing fields.", missing }, { status: 400 });
+    if (!projectId) {
+      // Fallback: check if we can get the latest project if user is currently creating one
+      const [latestProj]: any = await db.query(
+        `SELECT CM_Project_ID FROM ccms_projects ORDER BY CM_Created_At DESC LIMIT 1`
+      );
+      if (Array.isArray(latestProj) && latestProj.length > 0) {
+        projectId = latestProj[0].CM_Project_ID;
+      }
+    }
 
+    if (!projectId || !milestoneName) {
+      const missing: string[] = [];
+      if (!projectId) missing.push("CM_Project_ID");
+      if (!milestoneName) missing.push("CM_Milestone_Name");
+      const res = NextResponse.json({ error: `Missing required fields: ${missing.join(', ')}`, missing }, { status: 400 });
       res.headers.set('Cache-Control', 'no-store');
       return res;
     }
 
-    // Format dates for MySQL
-    let startDate = body.CM_Planned_Start_Date;
-    let endDate = body.CM_Planned_End_Date;
+    const createdBy = body.CM_Created_By || body.CM_Uploaded_By || 'Admin';
+    const uploadedBy = body.CM_Uploaded_By || createdBy;
 
-    if (startDate) {
-      const date = new Date(startDate);
-      if (!isNaN(date.getTime())) {
-        startDate = date.toISOString().split('T')[0]; // YYYY-MM-DD
-      }
+    // Format dates for MySQL
+    let startDate = parseDateForDb(body.CM_Planned_Start_Date);
+    let endDate = parseDateForDb(body.CM_Planned_End_Date);
+
+    if (startDate && endDate && endDate < startDate) {
+      const res = NextResponse.json({ error: "Milestone Planned End Date must be on or after Planned Start Date" }, { status: 400 });
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
     }
 
-    if (endDate) {
-      const date = new Date(endDate);
-      if (!isNaN(date.getTime())) {
-        endDate = date.toISOString().split('T')[0]; // YYYY-MM-DD
-      }
+    if (!startDate) {
+      startDate = new Date().toISOString().split('T')[0];
+    }
+    if (!endDate) {
+      endDate = startDate;
     }
 
     // Insert the milestone
-    await db.query(
+    const [insertResult]: any = await db.query(
       `INSERT INTO ccms_milestone (
          CM_Project_ID, CM_Milestone_Name, CM_Description,
         CM_Planned_Start_Date, CM_Planned_End_Date, CM_Status, CM_Percentage_Weightage,
         CM_Created_By, CM_Created_At, CM_Uploaded_By, CM_Uploaded_At
       ) VALUES ( ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, NOW())`,
       [
-        body.CM_Project_ID,
-        body.CM_Milestone_Name,
+        projectId,
+        milestoneName,
         body.CM_Description || null,
         startDate,
         endDate,
         body.CM_Status || 'Not Started',
         body.CM_Percentage_Weightage || 0,
-        body.CM_Created_By,
-        body.CM_Uploaded_By || body.CM_Created_By
+        createdBy,
+        uploadedBy
       ]
     );
 
     // Get the inserted ID
     const [rows]: any = await db.query(
-      `SELECT CM_Milestone_ID FROM ccms_milestone ORDER BY CM_Created_At DESC LIMIT 1`
+      `SELECT CM_Milestone_ID FROM ccms_milestone WHERE CM_Project_ID = ? ORDER BY CM_Milestone_ID DESC LIMIT 1`,
+      [projectId]
     );
 
-    const newMilestoneId = Array.isArray(rows) && rows.length > 0 ? rows[0].CM_Milestone_ID : null;
+    const newMilestoneId = (Array.isArray(rows) && rows.length > 0) ? rows[0].CM_Milestone_ID : (insertResult?.insertId || null);
 
     const res = NextResponse.json({
       success: true,
       message: "Milestone created successfully.",
-
       CM_Milestone_ID: newMilestoneId
     }, { status: 201 });
     res.headers.set('Cache-Control', 'no-store');
@@ -188,7 +213,6 @@ export async function POST(request: Request) {
     console.error("Error creating milestone:", error);
     const res = NextResponse.json(
       { error: "Failed to create milestone.", details: error.message },
-
       { status: 500 }
     );
     res.headers.set('Cache-Control', 'no-store');
@@ -206,7 +230,6 @@ async function PUT(request: Request) {
     if (!CM_Milestone_ID) {
       const res = NextResponse.json(
         { error: 'Milestone ID is required for updates.' },
-
         { status: 400 }
       );
       res.headers.set('Cache-Control', 'no-store');
@@ -214,22 +237,16 @@ async function PUT(request: Request) {
     }
 
     // Format dates
-    let startDate = body.CM_Planned_Start_Date;
-    let endDate = body.CM_Planned_End_Date;
+    let startDate = parseDateForDb(body.CM_Planned_Start_Date);
+    let endDate = parseDateForDb(body.CM_Planned_End_Date);
 
-    if (startDate) {
-      const date = new Date(startDate);
-      if (!isNaN(date.getTime())) {
-        startDate = date.toISOString().split('T')[0];
-      }
+    if (startDate && endDate && endDate < startDate) {
+      const res = NextResponse.json({ error: "Milestone Planned End Date must be on or after Planned Start Date" }, { status: 400 });
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
     }
 
-    if (endDate) {
-      const date = new Date(endDate);
-      if (!isNaN(date.getTime())) {
-        endDate = date.toISOString().split('T')[0];
-      }
-    }
+    const uploadedBy = body.CM_Uploaded_By || body.CM_Created_By || 'Admin';
 
     // Update milestone
     await db.query(
@@ -252,14 +269,13 @@ async function PUT(request: Request) {
         endDate,
         body.CM_Status || 'Not Started',
         body.CM_Percentage_Weightage || 0,
-        body.CM_Uploaded_By,
+        uploadedBy,
         CM_Milestone_ID
       ]
     );
 
     const res = NextResponse.json(
       { success: true, message: "Milestone updated successfully.", CM_Milestone_ID },
-
       { status: 200 }
     );
     res.headers.set('Cache-Control', 'no-store');
@@ -268,11 +284,9 @@ async function PUT(request: Request) {
     console.error("Error updating milestone:", error);
     const res = NextResponse.json(
       { error: "Failed to update milestone.", details: error.message },
-
       { status: 500 }
     );
     res.headers.set('Cache-Control', 'no-store');
     return res;
   }
 }
-

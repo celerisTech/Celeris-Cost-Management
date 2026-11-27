@@ -19,7 +19,7 @@ const MilestoneCreationStep = ({
 }) => {
     const initialMilestoneState = {
         CM_Milestone_ID: '',
-        CM_Project_ID: createdProjectId,
+        CM_Project_ID: createdProjectId || form?.CM_Project_ID || '',
         CM_Milestone_Name: '',
         CM_Description: '',
         CM_Planned_Start_Date: '',
@@ -74,17 +74,19 @@ const MilestoneCreationStep = ({
 
     // Load existing milestones on component mount
     useEffect(() => {
-        if (createdProjectId && !existingMilestones.length) {
-            loadExistingMilestones();
+        const targetPid = createdProjectId || form?.CM_Project_ID;
+        if (targetPid && !existingMilestones.length) {
+            loadExistingMilestones(targetPid);
         }
-    }, [createdProjectId]);
+    }, [createdProjectId, form?.CM_Project_ID]);
 
-    const loadExistingMilestones = async () => {
-        if (!createdProjectId) return;
+    const loadExistingMilestones = async (explicitId) => {
+        const targetPid = explicitId || createdProjectId || form?.CM_Project_ID;
+        if (!targetPid) return;
 
         setIsLoading(true);
         try {
-            const response = await axios.get(`/api/milestones?projectId=${createdProjectId}`);
+            const response = await axios.get(`/api/milestones?projectId=${targetPid}`);
 
             if (response.data && Array.isArray(response.data) && response.data.length > 0) {
                 // Format dates for display
@@ -132,6 +134,11 @@ const MilestoneCreationStep = ({
         setMilestoneForms((prev) => {
             const updated = [...prev];
             updated[index] = { ...updated[index], [name]: formattedValue };
+            if (name === 'CM_Planned_Start_Date' && formattedValue) {
+                if (updated[index].CM_Planned_End_Date && updated[index].CM_Planned_End_Date < formattedValue) {
+                    updated[index].CM_Planned_End_Date = formattedValue;
+                }
+            }
             return updated;
         });
 
@@ -201,13 +208,22 @@ const MilestoneCreationStep = ({
                 }
             }
 
-            if (projectEndDate) {
+            if (projectStartDate && projectEndDate) {
+                const projStart = new Date(projectStartDate);
                 const projEnd = new Date(projectEndDate);
-                projEnd.setHours(23, 59, 59, 999); // include entire end day ✅
-
+                if (projEnd >= projStart) {
+                    projEnd.setHours(23, 59, 59, 999);
+                    const endDate = new Date(end);
+                    endDate.setHours(0, 0, 0, 0);
+                    if (endDate > projEnd) {
+                        errors.CM_Planned_End_Date = 'End date cannot be after project end date';
+                    }
+                }
+            } else if (projectEndDate) {
+                const projEnd = new Date(projectEndDate);
+                projEnd.setHours(23, 59, 59, 999);
                 const endDate = new Date(end);
                 endDate.setHours(0, 0, 0, 0);
-
                 if (endDate > projEnd) {
                     errors.CM_Planned_End_Date = 'End date cannot be after project end date';
                 }
@@ -332,11 +348,14 @@ const MilestoneCreationStep = ({
 
             // Process each milestone
             for (let i = 0; i < milestoneForms.length; i++) {
-                const milestone = { ...milestoneForms[i], CM_Project_ID: createdProjectId };
+                const milestone = { ...milestoneForms[i] };
+                const effectiveProjectId = createdProjectId || form?.CM_Project_ID || milestone.CM_Project_ID;
+                milestone.CM_Project_ID = effectiveProjectId;
 
                 // Add creator info
-                milestone.CM_Created_By = authUser?.CM_Full_Name || '';
-                milestone.CM_Uploaded_By = authUser?.CM_Full_Name || '';
+                const creator = authUser?.CM_Full_Name || authUser?.name || authUser?.username || authUser?.email || 'Admin';
+                milestone.CM_Created_By = milestone.CM_Created_By || creator;
+                milestone.CM_Uploaded_By = milestone.CM_Uploaded_By || creator;
 
                 try {
                     let response;
@@ -387,8 +406,9 @@ const MilestoneCreationStep = ({
             }
 
             // Refresh milestones list from the server
-            if (fetchMilestonesForProject && typeof fetchMilestonesForProject === 'function') {
-                await fetchMilestonesForProject(createdProjectId);
+            const finalPid = createdProjectId || form?.CM_Project_ID;
+            if (fetchMilestonesForProject && typeof fetchMilestonesForProject === 'function' && finalPid) {
+                await fetchMilestonesForProject(finalPid);
             }
 
             // Set general message based on results
@@ -549,8 +569,12 @@ const MilestoneCreationStep = ({
                                             name="CM_Planned_Start_Date"
                                             value={formatDate(currentMilestone?.CM_Planned_Start_Date) || ''}
                                             onChange={(e) => handleMilestoneFieldChange(milestoneForms.length - 1, e)}
-                                            min={formatDate(projectStartDate || form?.CM_Planned_Start_Date)}
-                                            max={formatDate(projectEndDate || form?.CM_Plenned_End_Date || form?.CM_Planned_End_Date)}
+                                            min={formatDate(projectStartDate || form?.CM_Planned_Start_Date) || undefined}
+                                            max={
+                                                (projectStartDate && projectEndDate && new Date(projectEndDate) >= new Date(projectStartDate))
+                                                    ? formatDate(projectEndDate || form?.CM_Plenned_End_Date || form?.CM_Planned_End_Date)
+                                                    : undefined
+                                            }
                                             className={`w-full px-3 py-2 text-sm border rounded-md ${milestoneErrorsArray[milestoneForms.length - 1]?.CM_Planned_Start_Date
                                                 ? 'border-red-500 bg-red-50'
                                                 : 'border-gray-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
@@ -574,14 +598,13 @@ const MilestoneCreationStep = ({
                                             onChange={(e) => handleMilestoneFieldChange(milestoneForms.length - 1, e)}
                                             min={
                                                 formatDate(currentMilestone?.CM_Planned_Start_Date) ||
-                                                formatDate(projectStartDate || form?.CM_Planned_Start_Date)
+                                                formatDate(projectStartDate || form?.CM_Planned_Start_Date) ||
+                                                undefined
                                             }
                                             max={
-                                                formatDate(
-                                                    projectEndDate ||
-                                                    form?.CM_Plenned_End_Date ||
-                                                    form?.CM_Planned_End_Date
-                                                ) || ''
+                                                (projectStartDate && projectEndDate && new Date(projectEndDate) >= new Date(projectStartDate))
+                                                    ? formatDate(projectEndDate || form?.CM_Plenned_End_Date || form?.CM_Planned_End_Date)
+                                                    : undefined
                                             }
                                             className={`w-full px-3 py-2 text-sm border rounded-md ${milestoneErrorsArray[milestoneForms.length - 1]?.CM_Planned_End_Date
                                                 ? 'border-red-500 bg-red-50'

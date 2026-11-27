@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { formatTitleCase, formatSentenceCase } from "../../../utils/textUtils";
+import { Loader2, CheckCircle2, FlaskConical, Lock, Trash2 } from 'lucide-react';
 
 export default function TaskDetails({
   projectTasks,
@@ -10,14 +11,13 @@ export default function TaskDetails({
   engineers,
   formatDate,
   toDateInputValue,
-  // isEditingTask,  // No longer needed
-  // setIsEditingTask,
   editTask,
   setEditTask,
   handleEditTaskChange,
   handleUpdateTask,
   isAddingTask,
   setIsAddingTask,
+  isSubmittingTask = false,
   newTask,
   handleTaskChange,
   handleAddTask,
@@ -36,17 +36,93 @@ export default function TaskDetails({
   updatesLoading,
   updatesError,
   calculateDelayDays,
-  milestones, // Make sure milestones prop contains the actual milestone data
+  milestones,
   onDeleteSuccess
 }) {
+  const todayStr = new Date().toISOString().split('T')[0];
   const [alertInfo, setAlertInfo] = React.useState({ show: false, message: '', type: 'info' });
   const [deleteConfirmId, setDeleteConfirmId] = React.useState(null);
   const [previewImage, setPreviewImage] = React.useState(null);
+  const [roles, setRoles] = React.useState([]);
+  const [newTaskTeam, setNewTaskTeam] = React.useState('');
+  const [editTaskTeam, setEditTaskTeam] = React.useState('');
+
+  // Searchable Member Autocomplete States
+  const [addMemberSearch, setAddMemberSearch] = React.useState('');
+  const [isAddMemberDropdownOpen, setIsAddMemberDropdownOpen] = React.useState(false);
+  const addMemberRef = React.useRef(null);
+
+  const [editMemberSearch, setEditMemberSearch] = React.useState('');
+  const [isEditMemberDropdownOpen, setIsEditMemberDropdownOpen] = React.useState(false);
+  const editMemberRef = React.useRef(null);
+  const [dateValidationWarning, setDateValidationWarning] = React.useState('');
+  const [isSubmittingUpdate, setIsSubmittingUpdate] = React.useState(false);
+
+  const isTaskAssignedForTesting = (task) => {
+    if (!task) return false;
+    // Check if tester has been assigned or testing has started/completed
+    if (task.CM_Tester_ID || (task.Tester_Name && task.Tester_Name !== 'Unassigned')) return true;
+    if (task.CM_Testing_Status && task.CM_Testing_Status !== 'Assign Task') return true;
+    if (task.CM_Deployment_ID) return true;
+    return false;
+  };
+
+  const getInitialUpdateStatus = (task) => {
+    if (!task) return 'In Progress';
+    const status = getTaskDelayInfo ? getTaskDelayInfo(task)?.latestStatus : null;
+    if (status && ['In Progress', 'Completed', 'On Hold', 'Pending'].includes(status)) {
+      return status;
+    }
+    return 'In Progress';
+  };
+
+  React.useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (addMemberRef.current && !addMemberRef.current.contains(e.target)) {
+        setIsAddMemberDropdownOpen(false);
+      }
+      if (editMemberRef.current && !editMemberRef.current.contains(e.target)) {
+        setIsEditMemberDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  React.useEffect(() => {
+    const fetchRoles = async () => {
+      try {
+        const res = await fetch('/api/roles');
+        if (res.ok) {
+          const data = await res.json();
+          setRoles(Array.isArray(data) ? data : (data.roles || []));
+        }
+      } catch (err) {
+        console.error("Failed to load roles", err);
+      }
+    };
+    fetchRoles();
+  }, []);
+
+  const isMountedRef = React.useRef(true);
+  const alertTimerRef = React.useRef(null);
+
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+    };
+  }, []);
 
   const showLocalAlert = (message, type = 'info') => {
+    if (!isMountedRef.current) return;
     setAlertInfo({ show: true, message, type });
-    setTimeout(() => {
-      setAlertInfo(prev => ({ ...prev, show: false }));
+    if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+    alertTimerRef.current = setTimeout(() => {
+      if (isMountedRef.current) {
+        setAlertInfo(prev => ({ ...prev, show: false }));
+      }
     }, 4500);
   };
 
@@ -104,7 +180,8 @@ export default function TaskDetails({
     status: '',
     workHours: '',
     remarks: '',
-    image: null
+    image: null,
+    updateDate: new Date().toISOString().split('T')[0]
   });
 
   const validateWorkHours = (hours) => {
@@ -182,28 +259,71 @@ export default function TaskDetails({
     }
   };
 
+  const [deletingUpdateId, setDeletingUpdateId] = React.useState(null);
+
+  const handleDeleteUpdate = async (updateId) => {
+    if (!window.confirm("Are you sure you want to delete this task update?")) {
+      return;
+    }
+
+    setDeletingUpdateId(updateId);
+    try {
+      const response = await fetch(`/api/task-updates?updateId=${updateId}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to delete task update');
+      }
+
+      showLocalAlert('Task update deleted successfully!', 'success');
+
+      if (fetchTaskDetailUpdates && selectedTask) {
+        fetchTaskDetailUpdates(selectedTask.CM_Task_ID);
+      }
+      if (fetchTaskUpdates) {
+        fetchTaskUpdates();
+      }
+    } catch (err) {
+      console.error('Error deleting task update:', err);
+      showLocalAlert(`Error: ${err.message || 'Failed to delete task update'}. Please try again.`, 'error');
+    } finally {
+      setDeletingUpdateId(null);
+    }
+  };
+
   const handleAddUpdateSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingUpdate) return;
+    if (!addUpdateData.status) {
+      showLocalAlert('Please select a status', 'warning');
+      return;
+    }
     if (addUpdateData.workHours && !validateWorkHours(addUpdateData.workHours)) {
       showLocalAlert('Work hours must be between 0 and 24', 'warning');
       return;
     }
 
-    if (addUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, new Date().toISOString().split('T')[0], addUpdateData.status)) {
+    const currentWorkingDate = addUpdateData.updateDate || new Date().toISOString().split('T')[0];
+
+    if (addUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, currentWorkingDate, addUpdateData.status)) {
       showLocalAlert('Completion date cannot be earlier than the latest "In Progress" date.', 'warning');
       return;
     }
 
+    setIsSubmittingUpdate(true);
     try {
       const payload = {
         CM_Task_ID: selectedTask?.CM_Task_ID,
-        CM_Project_ID: selectedProject?.CM_Project_ID,
-        CM_Engineer_ID: selectedTask?.CM_Engineer_ID || null, // Assuming assigned engineer
+        CM_Project_ID: selectedProject?.CM_Project_ID || selectedTask?.CM_Project_ID,
+        CM_Engineer_ID: selectedTask?.CM_Engineer_ID || null,
         CM_Status: addUpdateData.status,
         CM_Work_Hours: addUpdateData.workHours || 0,
         CM_Remarks: addUpdateData.remarks,
-        CM_Image_URL: addUpdateData.image, // base64 string
-        CM_Uploaded_By: authUser?.CM_User_ID || authUser?.id || authUser || null
+        CM_Image_URL: addUpdateData.image,
+        CM_Update_Date: currentWorkingDate,
+        CM_Uploaded_By: authUser?.CM_User_ID || authUser?.id || authUser?.user_id || selectedTask?.CM_Engineer_ID || null
       };
 
       const response = await fetch('/api/task-updates', {
@@ -225,11 +345,16 @@ export default function TaskDetails({
         }
       } else {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to add task update');
+        const errorMsg = errorData.details
+          ? `${errorData.error}: ${errorData.details}`
+          : (errorData.error || 'Failed to add task update');
+        throw new Error(errorMsg);
       }
     } catch (err) {
       console.error('Error adding task update:', err);
       showLocalAlert(`Error: ${err.message || 'Failed to add task update'}. Please try again.`, 'error');
+    } finally {
+      setIsSubmittingUpdate(false);
     }
   };
 
@@ -288,11 +413,12 @@ export default function TaskDetails({
 
     filteredTasks.forEach(task => {
       const delayInfo = getTaskDelayInfo(task);
-      const status = delayInfo.latestStatus || 'In Progress';
+      const isAssignedTesting = isTaskAssignedForTesting(task);
+      const status = isAssignedTesting ? 'Completed' : (delayInfo.latestStatus || 'In Progress');
 
       if (status === 'Completed') {
         grouped.Completed.push(task);
-      } else if (delayInfo.isDelayed) {
+      } else if (delayInfo.isDelayed || status === 'Delayed') {
         grouped.Delayed.push(task);
       } else {
         grouped['In Progress'].push(task);
@@ -460,31 +586,7 @@ export default function TaskDetails({
             <h2 className="text-lg sm:text-xl font-bold text-gray-900">
               Project Tasks
             </h2>
-            {/* View Switcher Toggle */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => setViewMode('status')}
-                className={`flex-1 sm:flex-initial px-2.5 py-1.5 font-semibold rounded-md transition-all flex items-center justify-center gap-1 text-center ${
-                  viewMode === 'status'
-                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>📊 Status Board</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('milestone')}
-                className={`flex-1 sm:flex-initial px-2.5 py-1.5 font-semibold rounded-md transition-all flex items-center justify-center gap-1 text-center ${
-                  viewMode === 'milestone'
-                    ? 'bg-white text-blue-600 shadow-sm border border-slate-200'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>📂 Milestone View</span>
-              </button>
-            </div>
+
           </div>
           <button
             onClick={() => setIsAddingTask(!isAddingTask)}
@@ -519,6 +621,7 @@ export default function TaskDetails({
               <option value="All">All Statuses</option>
               <option value="Completed">Completed</option>
               <option value="In Progress">In Progress</option>
+              <option value="Delayed">Delayed</option>
               <option value="On Hold">On Hold</option>
               <option value="Not Started">Not Started</option>
             </select>
@@ -563,7 +666,38 @@ export default function TaskDetails({
             <div className="p-6 text-black">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-                {/* Task Name */}
+                {/* 1st: Task Type Option (Development or Issues) */}
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Task Type *
+                  </label>
+                  <div className="grid grid-cols-2 gap-3 max-w-sm">
+                    <button
+                      type="button"
+                      onClick={() => handleTaskChange({ target: { name: 'CM_Task_Type', value: 'Development' } })}
+                      className={`py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        (newTask.CM_Task_Type || 'Development') === 'Development'
+                          ? 'bg-blue-50 border-blue-500 text-blue-700 shadow-sm ring-1 ring-blue-500'
+                          : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span>💻 Development</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTaskChange({ target: { name: 'CM_Task_Type', value: 'Issues' } })}
+                      className={`py-2.5 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        newTask.CM_Task_Type === 'Issues'
+                          ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-sm ring-1 ring-rose-500'
+                          : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      <span>⚠️ Issues</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2nd: Task Name */}
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Task Name *
@@ -579,90 +713,156 @@ export default function TaskDetails({
                   />
                 </div>
 
-                {/* Milestone */}
-                <div>
+                {/* Choose Member (Searchable with letter suggestions) */}
+                <div className="md:col-span-2 relative" ref={addMemberRef}>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Milestone *
+                    Choose Member *
                   </label>
-                  <select
-                    name="CM_Milestone_ID"
-                    value={newTask.CM_Milestone_ID || ""}
-                    onChange={handleTaskChange}
-                    required
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
-                  >
-                    <option value="">No Milestone</option>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={
+                        isAddMemberDropdownOpen
+                          ? addMemberSearch
+                          : (engineers.find((e) => e.CM_User_ID === newTask.CM_Engineer_ID)?.CM_Full_Name || '')
+                      }
+                      onChange={(e) => {
+                        setAddMemberSearch(e.target.value);
+                        setIsAddMemberDropdownOpen(true);
+                      }}
+                      onFocus={() => {
+                        setAddMemberSearch('');
+                        setIsAddMemberDropdownOpen(true);
+                      }}
+                      placeholder="Type letter or name to search member..."
+                      className="w-full p-3 pr-10 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white text-black text-sm"
+                      required={!newTask.CM_Engineer_ID}
+                    />
+                    <div
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer text-xs"
+                      onClick={() => setIsAddMemberDropdownOpen(!isAddMemberDropdownOpen)}
+                    >
+                      {isAddMemberDropdownOpen ? '▲' : '▼'}
+                    </div>
+                  </div>
 
-                    {milestones.map((milestone) => (
-                      <option
-                        key={milestone.CM_Milestone_ID}
-                        value={milestone.CM_Milestone_ID}
-                      >
-                        {milestone.CM_Milestone_Name}
-                      </option>
-                    ))}
-                  </select>
+                  {isAddMemberDropdownOpen && (
+                    <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-xl max-h-56 overflow-y-auto">
+                      {engineers
+                        .filter((eng) => {
+                          if (!addMemberSearch.trim()) return true;
+                          const q = addMemberSearch.toLowerCase();
+                          const name = (eng.CM_Full_Name || '').toLowerCase();
+                          const role = (roles.find((r) => r.CM_Role_ID === eng.CM_Role_ID)?.CM_Role_Description || eng.CM_Role_Name || '').toLowerCase();
+                          return name.includes(q) || role.includes(q);
+                        })
+                        .map((eng) => {
+                          const roleName = roles.find((r) => r.CM_Role_ID === eng.CM_Role_ID)?.CM_Role_Description || eng.CM_Role_Name;
+                          const isSelected = eng.CM_User_ID === newTask.CM_Engineer_ID;
+                          return (
+                            <div
+                              key={eng.CM_User_ID}
+                              onClick={() => {
+                                handleTaskChange({ target: { name: 'CM_Engineer_ID', value: eng.CM_User_ID } });
+                                setAddMemberSearch(eng.CM_Full_Name);
+                                setIsAddMemberDropdownOpen(false);
+                              }}
+                              className={`p-2.5 hover:bg-blue-50 cursor-pointer flex items-center justify-between text-sm border-b border-gray-100 last:border-b-0 transition-colors ${
+                                isSelected ? 'bg-blue-50/70 font-semibold' : ''
+                              }`}
+                            >
+                              <span className="text-gray-900">{eng.CM_Full_Name}</span>
+                              {roleName && (
+                                <span className="text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                  {roleName}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      {engineers.filter((eng) => {
+                        if (!addMemberSearch.trim()) return true;
+                        const q = addMemberSearch.toLowerCase();
+                        const name = (eng.CM_Full_Name || '').toLowerCase();
+                        const role = (roles.find((r) => r.CM_Role_ID === eng.CM_Role_ID)?.CM_Role_Description || eng.CM_Role_Name || '').toLowerCase();
+                        return name.includes(q) || role.includes(q);
+                      }).length === 0 && (
+                        <div className="p-3 text-center text-xs text-gray-500">
+                          No members found matching "{addMemberSearch}"
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {/* Engineer */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Engineer *
-                  </label>
+                {/* Dates: Assign Date, Due Date */}
+                <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Assign Date */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Assign Date *
+                    </label>
 
-                  <select
-                    name="CM_Engineer_ID"
-                    value={newTask.CM_Engineer_ID}
-                    onChange={handleTaskChange}
-                    required
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
-                  >
-                    <option value="">Select engineer</option>
+                    <input
+                      type="date"
+                      name="CM_Assign_Date"
+                      value={newTask.CM_Assign_Date}
+                      onChange={(e) => {
+                        handleTaskChange(e);
+                        const newAssign = e.target.value;
+                        handleTaskChange({ target: { name: 'CM_Working_Date', value: newAssign } });
+                        if (newAssign && newTask.CM_Due_Date && newTask.CM_Due_Date < newAssign) {
+                          handleTaskChange({ target: { name: 'CM_Due_Date', value: newAssign } });
+                          setDateValidationWarning('');
+                        }
+                      }}
+                      required
+                      className="w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-black outline-none border-gray-300 text-sm"
+                    />
+                  </div>
 
-                    {engineers.map((engineer) => (
-                      <option
-                        key={engineer.CM_User_ID}
-                        value={engineer.CM_User_ID}
-                      >
-                        {engineer.CM_Full_Name}
-                      </option>
-                    ))}
-                  </select>
+                  {/* Due Date */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Due Date *
+                    </label>
+
+                    <input
+                      type="date"
+                      name="CM_Due_Date"
+                      min={newTask.CM_Assign_Date || undefined}
+                      value={newTask.CM_Due_Date}
+                      onChange={(e) => {
+                        handleTaskChange(e);
+                        if (e.target.validity && e.target.validity.badInput) {
+                          setDateValidationWarning('Invalid date: check day count for this month (e.g. September only has 30 days).');
+                        } else if (newTask.CM_Assign_Date && e.target.value && e.target.value < newTask.CM_Assign_Date) {
+                          setDateValidationWarning(`Due date cannot be earlier than assign date (${newTask.CM_Assign_Date}).`);
+                        } else {
+                          setDateValidationWarning('');
+                        }
+                      }}
+                      onBlur={(e) => {
+                        if (e.target.validity && e.target.validity.badInput) {
+                          setDateValidationWarning('Invalid date: check day count for this month (e.g. September only has 30 days).');
+                        }
+                      }}
+                      required
+                      className={`w-full p-2.5 border rounded-lg focus:ring-2 focus:ring-black outline-none text-sm ${
+                        dateValidationWarning || (newTask.CM_Due_Date && newTask.CM_Assign_Date && newTask.CM_Due_Date < newTask.CM_Assign_Date)
+                          ? 'border-red-500 bg-red-50/50'
+                          : 'border-gray-300'
+                      }`}
+                    />
+                    {(dateValidationWarning || (newTask.CM_Due_Date && newTask.CM_Assign_Date && newTask.CM_Due_Date < newTask.CM_Assign_Date)) && (
+                      <p className="text-xs text-red-600 mt-1 font-medium flex items-center gap-1">
+                        ⚠️ {dateValidationWarning || `Due date cannot be earlier than assign date (${newTask.CM_Assign_Date}).`}
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {/* Assign Date */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Assign Date *
-                  </label>
-
-                  <input
-                    type="date"
-                    name="CM_Assign_Date"
-                    value={newTask.CM_Assign_Date}
-                    onChange={handleTaskChange}
-                    required
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
-                  />
-                </div>
-
-                {/* Due Date */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Due Date *
-                  </label>
-
-                  <input
-                    type="date"
-                    name="CM_Due_Date"
-                    value={newTask.CM_Due_Date}
-                    onChange={handleTaskChange}
-                    required
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
-                  />
-                </div>
-
-                {/* Status */}
+                {/* Status & Task Image on Same Line */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Status
@@ -672,56 +872,57 @@ export default function TaskDetails({
                     name="CM_Is_Active"
                     value={newTask.CM_Is_Active}
                     onChange={handleTaskChange}
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
+                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none bg-white text-sm"
                   >
                     <option value="Active">Active</option>
                     <option value="Inactive">Inactive</option>
                   </select>
                 </div>
 
-                {/* Task Image */}
-                <div className="md:col-span-2">
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Task Image
+                    Task Image (Optional)
                   </label>
-                  {newTask.CM_Image_URL && (
-                    <div className="mb-2 relative w-32 h-32 group">
-                      <img
-                        src={newTask.CM_Image_URL}
-                        alt="Preview"
-                        className="w-full h-full object-cover rounded border border-gray-200"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleTaskChange({
-                            target: { name: 'CM_Image_URL', value: '' }
-                          });
-                        }}
-                        className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 text-xs hover:bg-red-600 shadow-md transition"
-                        title="Remove Image"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files[0];
-                      if (file) {
-                        const reader = new FileReader();
-                        reader.onloadend = () => {
-                          handleTaskChange({
-                            target: { name: 'CM_Image_URL', value: reader.result }
-                          });
-                        };
-                        reader.readAsDataURL(file);
-                      }
-                    }}
-                    className="w-full p-2 border rounded-lg text-sm bg-gray-50 text-black"
-                  />
+                  <div className="flex items-center gap-2">
+                    {newTask.CM_Image_URL && (
+                      <div className="relative w-11 h-11 flex-shrink-0 group">
+                        <img
+                          src={newTask.CM_Image_URL}
+                          alt="Preview"
+                          className="w-full h-full object-cover rounded border border-gray-200"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleTaskChange({
+                              target: { name: 'CM_Image_URL', value: '' }
+                            });
+                          }}
+                          className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full p-0.5 text-[10px] hover:bg-red-600 shadow-md transition"
+                          title="Remove Image"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onloadend = () => {
+                            handleTaskChange({
+                              target: { name: 'CM_Image_URL', value: reader.result }
+                            });
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }}
+                      className="w-full p-2 border rounded-lg text-xs bg-gray-50 text-black file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -729,16 +930,25 @@ export default function TaskDetails({
               <div className="flex justify-end gap-3 mt-8">
                 <button
                   onClick={() => setIsAddingTask(false)}
-                  className="px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-100"
+                  disabled={isSubmittingTask}
+                  className="px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-100 disabled:opacity-50"
                 >
                   Cancel
                 </button>
 
                 <button
                   onClick={handleAddTask}
-                  className="px-5 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition"
+                  disabled={isSubmittingTask}
+                  className="px-5 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
-                  Add Task
+                  {isSubmittingTask ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Adding...</span>
+                    </>
+                  ) : (
+                    'Add Task'
+                  )}
                 </button>
               </div>
             </div>
@@ -807,6 +1017,17 @@ export default function TaskDetails({
                               >
                                 <div>
                                   {/* Title & Delay Badge */}
+                                  <div className="mb-1">
+                                    {(task.CM_Task_Type === 'Issues' || task.CM_Task_Type === 'Issue') ? (
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 inline-block mb-1">
+                                        ⚠️ Issue
+                                      </span>
+                                    ) : (
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 inline-block mb-1">
+                                        💻 Development
+                                      </span>
+                                    )}
+                                  </div>
                                   <div className="flex items-start justify-between gap-1.5 mb-1.5">
                                     <h5 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">
                                       {task.CM_Task_Name}
@@ -817,15 +1038,6 @@ export default function TaskDetails({
                                       </span>
                                     )}
                                   </div>
-
-                                  {/* Milestone Tag */}
-                                  {actualMilestone && (
-                                    <div className="mb-1.5">
-                                      <span className="inline-block bg-slate-100 text-slate-600 text-[10px] font-medium px-1.5 py-0.5 rounded border border-slate-200 truncate max-w-full">
-                                        📍 {actualMilestone.CM_Milestone_Name}
-                                      </span>
-                                    </div>
-                                  )}
 
                                   {/* Engineer */}
                                   <div className="flex items-center text-[11px] text-slate-600 gap-1 mb-2">
@@ -861,59 +1073,81 @@ export default function TaskDetails({
                                   )}
                                 </div>
 
-                                {/* Action Buttons */}
-                                <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedTask(task);
-                                      setAddUpdateData({ status: '', workHours: '', remarks: '', image: null });
-                                      setShowAddUpdateModal(true);
-                                    }}
-                                    className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors text-center"
-                                  >
-                                    Update
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setEditTask({
-                                        ...task,
-                                        CM_Assign_Date: toDateInputValue(task.CM_Assign_Date),
-                                        CM_Due_Date: toDateInputValue(task.CM_Due_Date),
-                                        _milestone: actualMilestone || null,
-                                      });
-                                      setIsEditModalOpen(true);
-                                    }}
-                                    className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors text-center"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDeleteTask(task.CM_Task_ID);
-                                    }}
-                                    className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition-colors text-center"
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
+                                 {/* Action Buttons */}
+                                {isTaskAssignedForTesting(task) ? (
+                                  <div className="pt-2 border-t border-slate-100 flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                                    {task.CM_Testing_Status === 'Completed' || task.CM_Deployment_ID ? (
+                                      <span className="w-full py-1.5 px-2 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-center text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs">
+                                        <CheckCircle2 size={13} className="text-emerald-600" />
+                                        <span>QA Completed {task.Tester_Name ? `(${task.Tester_Name})` : ''}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="w-full py-1.5 px-2 bg-purple-50 border border-purple-200 text-purple-700 rounded-lg text-center text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-2xs" title={`Testing assigned to ${task.Tester_Name || 'QA Tester'}`}>
+                                        <FlaskConical size={13} className="text-purple-600" />
+                                        <span className="truncate">In Testing ({task.Tester_Name || 'Assigned'})</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="pt-2 border-t border-slate-100 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedTask(task);
+                                        setAddUpdateData({ status: getInitialUpdateStatus(task), workHours: '', remarks: '', image: null, updateDate: new Date().toISOString().split('T')[0] });
+                                        setShowAddUpdateModal(true);
+                                      }}
+                                      className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors text-center"
+                                    >
+                                      Update
+                                    </button>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const actualMilestone = milestones.find(m => m.CM_Milestone_ID === task.CM_Milestone_ID);
+                                        const taskEng = engineers.find(eng => eng.CM_User_ID === task.CM_Engineer_ID);
+                                        setEditTaskTeam(taskEng?.CM_Role_ID || '');
+                                        setEditTask({
+                                          ...task,
+                                          CM_Assign_Date: toDateInputValue(task.CM_Assign_Date),
+                                          CM_Working_Date: toDateInputValue(task.CM_Working_Date || task.CM_Assign_Date),
+                                          CM_Due_Date: toDateInputValue(task.CM_Due_Date),
+                                          _milestone: actualMilestone || null,
+                                        });
+                                        setIsEditModalOpen(true);
+                                      }}
+                                      className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors text-center"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteTask(task.CM_Task_ID);
+                                      }}
+                                      className="flex-1 py-1.5 text-[11px] sm:text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 transition-colors text-center"
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                )}
 
                                 {/* Expanded Task Updates Panel */}
                                 {isTaskExpanded && selectedTask && selectedTask.CM_Task_ID === task.CM_Task_ID && (
                                   <div className="mt-2 pt-2 border-t border-slate-200 text-xs" onClick={(e) => e.stopPropagation()}>
                                     <div className="flex justify-between items-center mb-1.5">
                                       <h5 className="font-bold text-slate-800 text-[10px]">Updates</h5>
-                                      <button
-                                        onClick={() => {
-                                          setAddUpdateData({ status: '', workHours: '', remarks: '', image: null });
-                                          setShowAddUpdateModal(true);
-                                        }}
-                                        className="px-1.5 py-0.5 text-[9px] font-medium text-white bg-emerald-600 rounded hover:bg-emerald-700"
-                                      >
-                                        + Add
-                                      </button>
+                                      {!isTaskAssignedForTesting(task) && (
+                                        <button
+                                          onClick={() => {
+                                            setAddUpdateData({ status: getInitialUpdateStatus(selectedTask), workHours: '', remarks: '', image: null, updateDate: new Date().toISOString().split('T')[0] });
+                                            setShowAddUpdateModal(true);
+                                          }}
+                                          className="px-1.5 py-0.5 text-[9px] font-medium text-white bg-emerald-600 rounded hover:bg-emerald-700"
+                                        >
+                                          + Add
+                                        </button>
+                                      )}
                                     </div>
                                     {updatesLoading ? (
                                       <div className="py-1 text-center text-slate-500 text-[10px]">Loading...</div>
@@ -922,10 +1156,28 @@ export default function TaskDetails({
                                     ) : selectedTask.updates && selectedTask.updates.length > 0 ? (
                                       <div className="space-y-1 max-h-36 overflow-y-auto">
                                         {selectedTask.updates.map((update) => (
-                                          <div key={update.CM_Update_ID} className="p-1.5 bg-slate-50 rounded border border-slate-200 text-slate-800 text-[10px]">
-                                            <div className="font-semibold">{update.CM_Status} ({update.CM_Work_Hours || 0}h)</div>
+                                          <div key={update.CM_Update_ID} className="p-1.5 bg-slate-50 rounded border border-slate-200 text-slate-800 text-[10px] relative hover:bg-slate-100/70 transition-colors">
+                                            <div className="flex items-center justify-between gap-1">
+                                              <div className="font-semibold text-slate-800">{update.CM_Status} ({update.CM_Work_Hours || 0}h)</div>
+                                              <button
+                                                type="button"
+                                                disabled={deletingUpdateId === update.CM_Update_ID}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  handleDeleteUpdate(update.CM_Update_ID);
+                                                }}
+                                                className="p-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer disabled:opacity-50"
+                                                title="Delete this update"
+                                              >
+                                                {deletingUpdateId === update.CM_Update_ID ? (
+                                                  <Loader2 className="w-3 h-3 animate-spin text-rose-600" />
+                                                ) : (
+                                                  <Trash2 className="w-3 h-3 text-rose-600" />
+                                                )}
+                                              </button>
+                                            </div>
                                             <div className="text-[9px] text-slate-500">{formatDate(update.CM_Update_Date)}</div>
-                                            {update.CM_Remarks && <div className="text-[9px] text-slate-600 mt-0.5">{update.CM_Remarks}</div>}
+                                            {update.CM_Remarks && <div className="text-[9px] text-slate-600 mt-0.5 break-words">{update.CM_Remarks}</div>}
                                           </div>
                                         ))}
                                       </div>
@@ -1027,7 +1279,18 @@ export default function TaskDetails({
                             >
                               <td className="px-3 py-2.5 text-center font-medium text-gray-500 border-b border-gray-100">{idx + 1}</td>
                               <td className="px-3 py-2.5 font-bold text-gray-900 border-b border-gray-100 max-w-[200px]">
-                                <div className="flex flex-col">
+                                <div className="flex flex-col gap-0.5">
+                                  <div>
+                                    {(task.CM_Task_Type === 'Issues' || task.CM_Task_Type === 'Issue') ? (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 inline-block mr-1">
+                                        ⚠️ Issue
+                                      </span>
+                                    ) : (
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 inline-block mr-1">
+                                        💻 Development
+                                      </span>
+                                    )}
+                                  </div>
                                   <span className="break-words leading-tight">{task.CM_Task_Name}</span>
                                   {task.CM_Image_URL && (
                                     <span className="text-[10px] text-blue-500 mt-1 flex items-center gap-1" onClick={(e) => { e.stopPropagation(); setPreviewImage(task.CM_Image_URL); }}>
@@ -1063,44 +1326,63 @@ export default function TaskDetails({
                                 )}
                               </td>
                               <td className="px-3 py-2.5 text-center border-b border-gray-100" onClick={(e) => e.stopPropagation()}>
-                                <div className="flex items-center justify-center gap-1.5">
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedTask(task);
-                                      setAddUpdateData({ status: '', workHours: '', remarks: '', image: null });
-                                      setShowAddUpdateModal(true);
-                                    }}
-                                    className="px-2 py-1 bg-emerald-600 text-white font-bold rounded hover:bg-emerald-700 text-[10px] active:scale-95 transition-all cursor-pointer"
-                                  >
-                                    Update
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      const actualMilestone = milestones.find(m => m.CM_Milestone_ID === task.CM_Milestone_ID);
-                                      setEditTask({
-                                        ...task,
-                                        CM_Assign_Date: toDateInputValue(task.CM_Assign_Date),
-                                        CM_Due_Date: toDateInputValue(task.CM_Due_Date),
-                                        _milestone: actualMilestone || null,
-                                      });
-                                      setIsEditModalOpen(true);
-                                    }}
-                                    className="px-2 py-1 bg-blue-600 text-white font-bold rounded hover:bg-blue-700 text-[10px] active:scale-95 transition-all cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDeleteTask(task.CM_Task_ID);
-                                    }}
-                                    className="px-2 py-1 bg-rose-600 text-white font-bold rounded hover:bg-rose-700 text-[10px] active:scale-95 transition-all cursor-pointer"
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
+                                {isTaskAssignedForTesting(task) ? (
+                                  <div className="flex items-center justify-center">
+                                    {task.CM_Testing_Status === 'Completed' || task.CM_Deployment_ID ? (
+                                      <span className="px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded text-[10px] font-semibold flex items-center gap-1 shadow-2xs">
+                                        <CheckCircle2 size={12} className="text-emerald-600" />
+                                        <span>QA Completed {task.Tester_Name ? `(${task.Tester_Name})` : ''}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="px-2.5 py-1 bg-purple-50 border border-purple-200 text-purple-700 rounded text-[10px] font-semibold flex items-center gap-1 shadow-2xs" title={`Testing assigned to ${task.Tester_Name || 'QA Tester'}`}>
+                                        <FlaskConical size={12} className="text-purple-600" />
+                                        <span>In Testing ({task.Tester_Name || 'Assigned'})</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedTask(task);
+                                        setAddUpdateData({ status: getInitialUpdateStatus(task), workHours: '', remarks: '', image: null, updateDate: new Date().toISOString().split('T')[0] });
+                                        setShowAddUpdateModal(true);
+                                      }}
+                                      className="px-2 py-1 bg-emerald-600 text-white font-bold rounded hover:bg-emerald-700 text-[10px] active:scale-95 transition-all cursor-pointer"
+                                    >
+                                      Update
+                                    </button>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const actualMilestone = milestones.find(m => m.CM_Milestone_ID === task.CM_Milestone_ID);
+                                        const taskEng = engineers.find(eng => eng.CM_User_ID === task.CM_Engineer_ID);
+                                        setEditTaskTeam(taskEng?.CM_Role_ID || '');
+                                        setEditTask({
+                                          ...task,
+                                          CM_Assign_Date: toDateInputValue(task.CM_Assign_Date),
+                                          CM_Working_Date: toDateInputValue(task.CM_Working_Date || task.CM_Assign_Date),
+                                          CM_Due_Date: toDateInputValue(task.CM_Due_Date),
+                                          _milestone: actualMilestone || null,
+                                        });
+                                        setIsEditModalOpen(true);
+                                      }}
+                                      className="px-2 py-1 bg-blue-600 text-white font-bold rounded hover:bg-blue-700 text-[10px] active:scale-95 transition-all cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteTask(task.CM_Task_ID);
+                                      }}
+                                      className="px-2 py-1 bg-rose-600 text-white font-bold rounded hover:bg-rose-700 text-[10px] active:scale-95 transition-all cursor-pointer"
+                                    >
+                                      Delete
+                                    </button>
+                                  </div>
+                                )}
                               </td>
                             </tr>
 
@@ -1111,16 +1393,18 @@ export default function TaskDetails({
                                   <div className="space-y-3">
                                     <div className="flex justify-between items-center pb-2 border-b border-slate-200/60">
                                       <h6 className="font-bold text-slate-800 text-xs">Task Updates Log</h6>
-                                      <button
-                                        onClick={() => {
-                                          setSelectedTask(task);
-                                          setAddUpdateData({ status: '', workHours: '', remarks: '', image: null });
-                                          setShowAddUpdateModal(true);
-                                        }}
-                                        className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 flex items-center gap-1 cursor-pointer"
-                                      >
-                                        + Add Update
-                                      </button>
+                                      {!isTaskAssignedForTesting(task) && (
+                                        <button
+                                          onClick={() => {
+                                            setSelectedTask(task);
+                                            setAddUpdateData({ status: getInitialUpdateStatus(task), workHours: '', remarks: '', image: null, updateDate: new Date().toISOString().split('T')[0] });
+                                            setShowAddUpdateModal(true);
+                                          }}
+                                          className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 rounded-md hover:bg-emerald-700 flex items-center gap-1 cursor-pointer"
+                                        >
+                                          + Add Update
+                                        </button>
+                                      )}
                                     </div>
                                     {updatesLoading ? (
                                       <div className="py-4 text-center text-slate-505 text-xs flex items-center justify-center gap-1.5">
@@ -1162,6 +1446,23 @@ export default function TaskDetails({
                                                   className="text-blue-600 hover:text-blue-800 text-[10px] font-semibold px-1.5 py-0.5 bg-blue-50 hover:bg-blue-100 rounded transition-colors cursor-pointer"
                                                 >
                                                   Edit
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={deletingUpdateId === update.CM_Update_ID}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleDeleteUpdate(update.CM_Update_ID);
+                                                  }}
+                                                  className="text-rose-600 hover:text-rose-800 text-[10px] font-semibold px-1.5 py-0.5 bg-rose-50 hover:bg-rose-100 rounded transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                                                  title="Delete this update"
+                                                >
+                                                  {deletingUpdateId === update.CM_Update_ID ? (
+                                                    <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                                                  ) : (
+                                                    <Trash2 className="w-2.5 h-2.5" />
+                                                  )}
+                                                  <span>Delete</span>
                                                 </button>
                                               </div>
                                             </div>
@@ -1242,23 +1543,37 @@ export default function TaskDetails({
             </div>
 
             <div className="p-4 sm:p-6 space-y-4">
-              {/* Milestone Context (Read-only) */}
-              {editTask._milestone && (
-                <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-                  <h3 className="font-medium text-blue-800 text-sm mb-1">Milestone</h3>
-                  <p className="text-sm text-gray-700">
-                    <strong>{editTask._milestone.CM_Milestone_Name}</strong>
-                  </p>
-                  <p className="text-xs text-gray-600">
-                    {formatMilestoneDates(
-                      editTask._milestone.CM_Planned_Start_Date,
-                      editTask._milestone.CM_Planned_End_Date
-                    )}
-                  </p>
-                </div>
-              )}
-
               {/* Editable Fields */}
+              {/* 1st: Task Type Option */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Task Type *</label>
+                <div className="grid grid-cols-2 gap-3 max-w-sm">
+                  <button
+                    type="button"
+                    onClick={() => handleEditTaskChange({ target: { name: 'CM_Task_Type', value: 'Development' } })}
+                    className={`py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      (editTask.CM_Task_Type || 'Development') === 'Development'
+                        ? 'bg-blue-50 border-blue-500 text-blue-700 shadow-sm ring-1 ring-blue-500'
+                        : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span>💻 Development</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleEditTaskChange({ target: { name: 'CM_Task_Type', value: 'Issues' } })}
+                    className={`py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      editTask.CM_Task_Type === 'Issues'
+                        ? 'bg-rose-50 border-rose-500 text-rose-700 shadow-sm ring-1 ring-rose-500'
+                        : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span>⚠️ Issues</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2nd: Task Name */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Task Name *</label>
                 <input
@@ -1271,50 +1586,101 @@ export default function TaskDetails({
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Milestone *</label>
-                <select
-                  name="CM_Milestone_ID"
-                  value={editTask.CM_Milestone_ID || ''}
-                  onChange={handleEditTaskChange}
-                  required
-                  className="w-full p-2 border rounded text-sm"
-                >
-                  <option value="">No Milestone</option>
-                  {milestones.map((m) => (
-                    <option key={m.CM_Milestone_ID} value={m.CM_Milestone_ID}>
-                      {m.CM_Milestone_Name}
-                    </option>
-                  ))}
-                </select>
+              {/* 3rd: Choose Member (Searchable with letter suggestions) */}
+              <div className="relative" ref={editMemberRef}>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Choose Member *</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={
+                      isEditMemberDropdownOpen
+                        ? editMemberSearch
+                        : (engineers.find((e) => e.CM_User_ID === editTask.CM_Engineer_ID)?.CM_Full_Name || '')
+                    }
+                    onChange={(e) => {
+                      setEditMemberSearch(e.target.value);
+                      setIsEditMemberDropdownOpen(true);
+                    }}
+                    onFocus={() => {
+                      setEditMemberSearch('');
+                      setIsEditMemberDropdownOpen(true);
+                    }}
+                    placeholder="Type letter or name to search member..."
+                    className="w-full p-2 pr-8 border rounded text-sm bg-white"
+                    required={!editTask.CM_Engineer_ID}
+                  />
+                  <div
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 cursor-pointer text-xs"
+                    onClick={() => setIsEditMemberDropdownOpen(!isEditMemberDropdownOpen)}
+                  >
+                    {isEditMemberDropdownOpen ? '▲' : '▼'}
+                  </div>
+                </div>
+
+                {isEditMemberDropdownOpen && (
+                  <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-xl max-h-52 overflow-y-auto">
+                    {engineers
+                      .filter((e) => {
+                        if (!editMemberSearch.trim()) return true;
+                        const q = editMemberSearch.toLowerCase();
+                        const name = (e.CM_Full_Name || '').toLowerCase();
+                        const role = (roles.find((r) => r.CM_Role_ID === e.CM_Role_ID)?.CM_Role_Description || e.CM_Role_Name || '').toLowerCase();
+                        return name.includes(q) || role.includes(q);
+                      })
+                      .map((e) => {
+                        const roleName = roles.find((r) => r.CM_Role_ID === e.CM_Role_ID)?.CM_Role_Description || e.CM_Role_Name;
+                        const isSelected = e.CM_User_ID === editTask.CM_Engineer_ID;
+                        return (
+                          <div
+                            key={e.CM_User_ID}
+                            onClick={() => {
+                              handleEditTaskChange({ target: { name: 'CM_Engineer_ID', value: e.CM_User_ID } });
+                              setEditMemberSearch(e.CM_Full_Name);
+                              setIsEditMemberDropdownOpen(false);
+                            }}
+                            className={`p-2.5 hover:bg-blue-50 cursor-pointer flex items-center justify-between text-sm border-b border-gray-100 last:border-b-0 transition-colors ${
+                              isSelected ? 'bg-blue-50/70 font-semibold' : ''
+                            }`}
+                          >
+                            <span className="text-gray-900">{e.CM_Full_Name}</span>
+                            {roleName && (
+                              <span className="text-[11px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                {roleName}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    {engineers.filter((e) => {
+                      if (!editMemberSearch.trim()) return true;
+                      const q = editMemberSearch.toLowerCase();
+                      const name = (e.CM_Full_Name || '').toLowerCase();
+                      const role = (roles.find((r) => r.CM_Role_ID === e.CM_Role_ID)?.CM_Role_Description || e.CM_Role_Name || '').toLowerCase();
+                      return name.includes(q) || role.includes(q);
+                    }).length === 0 && (
+                      <div className="p-3 text-center text-xs text-gray-500">
+                        No members found matching "{editMemberSearch}"
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Engineer *</label>
-                <select
-                  name="CM_Engineer_ID"
-                  value={editTask.CM_Engineer_ID || ''}
-                  onChange={handleEditTaskChange}
-                  required
-                  className="w-full p-2 border rounded text-sm"
-                >
-                  <option value="">Select Engineer</option>
-                  {engineers.map((e) => (
-                    <option key={e.CM_User_ID} value={e.CM_User_ID}>
-                      {e.CM_Full_Name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Assign Date *</label>
                   <input
                     type="date"
                     name="CM_Assign_Date"
                     value={editTask.CM_Assign_Date}
-                    onChange={handleEditTaskChange}
+                    onChange={(e) => {
+                      handleEditTaskChange(e);
+                      const newAssign = e.target.value;
+                      handleEditTaskChange({ target: { name: 'CM_Working_Date', value: newAssign } });
+                      if (newAssign && editTask.CM_Due_Date && editTask.CM_Due_Date < newAssign) {
+                        handleEditTaskChange({ target: { name: 'CM_Due_Date', value: newAssign } });
+                      }
+                    }}
                     required
                     className="w-full p-2 border rounded text-sm"
                   />
@@ -1324,29 +1690,39 @@ export default function TaskDetails({
                   <input
                     type="date"
                     name="CM_Due_Date"
+                    min={editTask.CM_Assign_Date || undefined}
                     value={editTask.CM_Due_Date}
                     onChange={handleEditTaskChange}
                     required
-                    className="w-full p-2 border rounded text-sm"
+                    className={`w-full p-2 border rounded text-sm ${
+                      editTask.CM_Due_Date && editTask.CM_Assign_Date && editTask.CM_Due_Date < editTask.CM_Assign_Date
+                        ? 'border-red-500 bg-red-50'
+                        : ''
+                    }`}
                   />
+                  {editTask.CM_Due_Date && editTask.CM_Assign_Date && editTask.CM_Due_Date < editTask.CM_Assign_Date && (
+                    <p className="text-xs text-red-600 mt-1 font-medium">⚠️ Due Date cannot be earlier than Assign Date</p>
+                  )}
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                <select
-                  name="CM_Is_Active"
-                  value={editTask.CM_Is_Active || 'Active'}
-                  onChange={handleEditTaskChange}
-                  className="w-full p-2 border rounded text-sm text-black"
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
-              </div>
+              {/* Status and Task Image on same line */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                  <select
+                    name="CM_Is_Active"
+                    value={editTask.CM_Is_Active || 'Active'}
+                    onChange={handleEditTaskChange}
+                    className="w-full p-2 border rounded text-sm text-black bg-white"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Task Image</label>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Task Image</label>
                 {editTask.CM_Image_URL && (
                   <div className="mb-2 relative w-32 h-32 group">
                     <img
@@ -1388,6 +1764,7 @@ export default function TaskDetails({
                   className="w-full p-2 border rounded text-sm bg-gray-50 text-black"
                 />
                 <p className="text-[10px] text-gray-500 mt-1 font-mono">Select an image to attach/update. Stored in Base64 format.</p>
+                </div>
               </div>
             </div>
 
@@ -1402,9 +1779,14 @@ export default function TaskDetails({
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  handleUpdateTask();
-                  setIsEditModalOpen(false);
+                type="button"
+                onClick={async () => {
+                  try {
+                    await handleUpdateTask();
+                    setIsEditModalOpen(false);
+                  } catch (e) {
+                    console.error("Error saving task changes:", e);
+                  }
                 }}
                 className="px-3 py-1.5 text-sm text-white bg-green-600 rounded hover:bg-green-700"
               >
@@ -1537,6 +1919,31 @@ export default function TaskDetails({
 
             <form onSubmit={handleAddUpdateSubmit} className="space-y-4 sm:space-y-5">
               <div>
+                <label htmlFor="addUpdateDate" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
+                  Working Date *
+                </label>
+                <input
+                  type="date"
+                  id="addUpdateDate"
+                  name="addUpdateDate"
+                  required
+                  value={addUpdateData.updateDate || new Date().toISOString().split('T')[0]}
+                  onChange={(e) => setAddUpdateData({ ...addUpdateData, updateDate: e.target.value })}
+                  className="w-full text-black text-xs sm:text-sm px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-emerald-500 focus:border-emerald-500 transition"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Due Date: {formatDate(selectedTask?.CM_Due_Date)} •
+                  {calculateDelayDays(selectedTask?.CM_Due_Date, addUpdateData.updateDate || new Date().toISOString().split('T')[0]) > 0 ? (
+                    <span className="text-red-600 font-medium">
+                      {' '}Will be delayed by {calculateDelayDays(selectedTask?.CM_Due_Date, addUpdateData.updateDate || new Date().toISOString().split('T')[0])} day{calculateDelayDays(selectedTask?.CM_Due_Date, addUpdateData.updateDate || new Date().toISOString().split('T')[0]) !== 1 ? 's' : ''}
+                    </span>
+                  ) : (
+                    <span className="text-green-600 font-medium"> On Time</span>
+                  )}
+                </p>
+              </div>
+
+              <div>
                 <label htmlFor="addStatus" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Status *</label>
                 <select
                   id="addStatus"
@@ -1548,6 +1955,7 @@ export default function TaskDetails({
                 >
                   <option value="" disabled>Select a status</option>
                   <option value="In Progress">In Progress</option>
+                  <option value="Delayed">Delayed</option>
                   <option value="Completed">Completed</option>
                   <option value="On Hold">On Hold</option>
                   <option value="Pending">Pending</option>
@@ -1647,17 +2055,19 @@ export default function TaskDetails({
                 <button
                   type="submit"
                   disabled={
+                    isSubmittingUpdate ||
                     (addUpdateData.workHours && !validateWorkHours(addUpdateData.workHours)) ||
                     (addUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, new Date().toISOString().split('T')[0], addUpdateData.status))
                   }
-                  className={`px-4 sm:px-5 py-2 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm hover:shadow-md order-1 sm:order-2
-            ${(addUpdateData.workHours && !validateWorkHours(addUpdateData.workHours)) ||
+                  className={`px-4 sm:px-5 py-2 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm hover:shadow-md order-1 sm:order-2 flex items-center justify-center gap-1.5
+            ${isSubmittingUpdate || (addUpdateData.workHours && !validateWorkHours(addUpdateData.workHours)) ||
                       (addUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, new Date().toISOString().split('T')[0], addUpdateData.status))
                       ? 'bg-gray-400 cursor-not-allowed'
                       : 'bg-emerald-600 hover:bg-emerald-700'
                     }`}
                 >
-                  Save Update
+                  {isSubmittingUpdate && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{isSubmittingUpdate ? "Saving..." : "Save Update"}</span>
                 </button>
               </div>
             </form>
@@ -1724,6 +2134,7 @@ export default function TaskDetails({
                 >
                   <option value="" disabled>Select a status</option>
                   <option value="In Progress">In Progress</option>
+                  <option value="Delayed">Delayed</option>
                   <option value="Completed">Completed</option>
                   <option value="On Hold">On Hold</option>
                   <option value="Pending">Pending</option>
@@ -1833,29 +2244,48 @@ export default function TaskDetails({
                 <p className="text-xs text-gray-500 mt-1">Leave empty to keep the current image</p>
               </div>
 
-              <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 pt-4 sm:pt-6">
+              <div className="flex flex-col sm:flex-row justify-between items-center gap-2 sm:gap-3 pt-4 sm:pt-6">
                 <button
                   type="button"
-                  onClick={() => setShowEditUpdateModal(false)}
-                  className="px-4 sm:px-5 py-2 bg-gray-200 text-gray-800 text-sm rounded-lg hover:bg-gray-300 transition-colors order-2 sm:order-1"
+                  disabled={deletingUpdateId === editingUpdate.CM_Update_ID}
+                  onClick={() => {
+                    handleDeleteUpdate(editingUpdate.CM_Update_ID);
+                    setShowEditUpdateModal(false);
+                  }}
+                  className="w-full sm:w-auto px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  title="Delete this update"
                 >
-                  Cancel
+                  {deletingUpdateId === editingUpdate.CM_Update_ID ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 text-rose-600" />
+                  )}
+                  <span>Delete Update</span>
                 </button>
-                <button
-                  type="submit"
-                  disabled={
-                    (editUpdateData.workHours && !validateWorkHours(editUpdateData.workHours)) ||
-                    (editUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, editUpdateData.updateDate, editUpdateData.status))
-                  }
-                  className={`px-4 sm:px-5 py-2 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm hover:shadow-md order-1 sm:order-2
-            ${(editUpdateData.workHours && !validateWorkHours(editUpdateData.workHours)) ||
+                <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowEditUpdateModal(false)}
+                    className="px-4 sm:px-5 py-2 bg-gray-200 text-gray-800 text-sm rounded-lg hover:bg-gray-300 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      (editUpdateData.workHours && !validateWorkHours(editUpdateData.workHours)) ||
                       (editUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, editUpdateData.updateDate, editUpdateData.status))
-                      ? 'bg-gray-400 cursor-not-allowed'
-                      : 'bg-emerald-600 hover:bg-emerald-700'
-                    }`}
-                >
-                  Save Changes
-                </button>
+                    }
+                    className={`px-4 sm:px-5 py-2 text-white text-sm font-semibold rounded-lg transition-colors shadow-sm hover:shadow-md
+              ${(editUpdateData.workHours && !validateWorkHours(editUpdateData.workHours)) ||
+                        (editUpdateData.status === "Completed" && !validateCompletionDate(selectedTask?.CM_Task_ID, editUpdateData.updateDate, editUpdateData.status))
+                        ? 'bg-gray-400 cursor-not-allowed'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                      }`}
+                  >
+                    Save Changes
+                  </button>
+                </div>
               </div>
             </form>
           </div>

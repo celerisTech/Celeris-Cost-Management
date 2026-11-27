@@ -198,14 +198,19 @@ const UserMenu = ({ isSidebarOpen, isUserMenuOpen, setIsUserMenuOpen, onSignOut 
   };
 
   return (
-    <div className="p-3 border-t border-slate-200/60 dark:border-slate-800/60">
+    <div className="p-2.5 border-t border-slate-200/80">
       <div className="relative" ref={menuRef}>
         {/* User Menu Trigger Button */}
         <motion.button
           type="button"
           onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-          className={`flex items-center w-full ${isSidebarOpen ? "justify-between px-3 py-2.5" : "justify-center p-2"
-            } rounded-2xl border border-transparent`}
+          className={`group flex items-center w-full cursor-pointer outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A64D20]/30 transition-all duration-200 ${
+            isSidebarOpen ? "justify-between px-2.5 py-2" : "justify-center p-1.5"
+          } rounded-xl border ${
+            isUserMenuOpen
+              ? "bg-[#A64D20]/10 border-[#A64D20]/25"
+              : "border-transparent hover:bg-[#A64D20]/5 hover:border-[#A64D20]/15"
+          }`}
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.98 }}
           aria-expanded={isUserMenuOpen}
@@ -214,7 +219,7 @@ const UserMenu = ({ isSidebarOpen, isUserMenuOpen, setIsUserMenuOpen, onSignOut 
           <div className="flex items-center min-w-0">
             {/* Avatar with Status Badge */}
             <div className="relative flex-shrink-0">
-              <div className="h-10 w-10 rounded-full ring-2 ring-gray-500/20 dark:ring-gray-400/30 overflow-hidden bg-gray-500 flex items-center justify-center shadow-sm group-hover:ring-indigo-500/50 transition-all">
+              <div className="h-9 w-9 rounded-full ring-2 ring-[#A64D20]/25 group-hover:ring-[#A64D20]/55 overflow-hidden bg-[#A64D20] flex items-center justify-center shadow-xs transition-all">
                 {photoUrl ? (
                   <img
                     src={photoUrl}
@@ -223,28 +228,30 @@ const UserMenu = ({ isSidebarOpen, isUserMenuOpen, setIsUserMenuOpen, onSignOut 
                     onError={() => setImgError(true)}
                   />
                 ) : (
-                  <User className="h-5 w-5 text-white" />
+                  <span className="text-xs font-bold text-white tracking-wide">
+                    {getInitials(displayName)}
+                  </span>
                 )}
               </div>
 
               {/* Active Online Indicator */}
-              <span className="absolute bottom-0 right-0 h-3 w-3 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full">
+              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 bg-emerald-500 border-2 border-[#fffcf7] rounded-full">
                 <span className="absolute inset-0 rounded-full bg-emerald-400 animate-ping opacity-75"></span>
               </span>
             </div>
 
             {/* User details (Visible when sidebar is open) */}
             {isSidebarOpen && (
-              <div className="ml-3 text-left min-w-0 flex-1">
+              <div className="ml-2.5 text-left min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <p className="text-sm font-semibold text-slate-800 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                  <p className="text-[13px] font-bold text-[#0f2847] truncate group-hover:text-[#A64D20] transition-colors">
                     {displayName}
                   </p>
                   {roleInfo.label === "Administrator" && (
-                    <Crown className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />
+                    <Crown className="h-3.5 w-3.5 text-[#A64D20] flex-shrink-0" />
                   )}
                 </div>
-                <p className="text-xs text-slate-500 truncate mt-0.5">
+                <p className="text-[11px] text-slate-500 truncate mt-0.5">
                   {displayEmail}
                 </p>
               </div>
@@ -256,9 +263,9 @@ const UserMenu = ({ isSidebarOpen, isUserMenuOpen, setIsUserMenuOpen, onSignOut 
             <motion.div
               animate={{ rotate: isUserMenuOpen ? 180 : 0 }}
               transition={{ duration: 0.2 }}
-              className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 group-hover:bg-indigo-100/70 dark:group-hover:bg-indigo-900/50 transition-colors ml-2 flex-shrink-0"
+              className="p-1 rounded-lg bg-white/80 border border-slate-200/80 group-hover:border-[#A64D20]/30 transition-colors ml-2 flex-shrink-0"
             >
-              <ChevronDown className="h-4 w-4 text-slate-500 group-hover:text-indigo-600 dark:group-hover:text-indigo-300" />
+              <ChevronDown className="h-3.5 w-3.5 text-[#A64D20]" />
             </motion.div>
           )}
         </motion.button>
@@ -267,79 +274,88 @@ const UserMenu = ({ isSidebarOpen, isUserMenuOpen, setIsUserMenuOpen, onSignOut 
         <AnimatePresence>
           {isUserMenuOpen && (
             <motion.div
-              className={`absolute z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden ${isSidebarOpen
-                  ? "bottom-full left-0 right-0 mb-3 w-full min-w-[260px]"
-                  : "left-full bottom-0 ml-3 w-72 min-w-[280px]"
-                }`}
+              className={`z-50 rounded-xl shadow-2xl border border-slate-300 overflow-hidden ${
+                isSidebarOpen
+                  ? "absolute bottom-full left-0 right-0 mb-2 w-full"
+                  : "fixed left-[76px] bottom-3 w-64 max-w-[calc(100vw-5.5rem)]"
+              }`}
+              style={{
+                background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+              }}
               variants={dropdownVariants}
               initial="hidden"
               animate="visible"
               exit="exit"
             >
-              {/* Vibrant Top Accent Line */}
-              <div className="h-1 w-full bg-gray-400"></div>
+              {/* Terracotta Top Accent Line */}
+              <div className="h-1 w-full bg-[#A64D20]"></div>
 
               {/* Profile Card Header in Popover */}
-              <div className="p-4 bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
-                <div className="flex items-center space-x-3">
-                  <div className="h-12 w-12 rounded-full ring-2 ring-gray-500/20 dark:ring-gray-400/30 overflow-hidden bg-gray-500 flex items-center justify-center shadow-md flex-shrink-0">
+              <div className="p-3 bg-white/80 border-b border-slate-200">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-10 w-10 rounded-full ring-2 ring-[#A64D20]/25 overflow-hidden bg-[#A64D20] flex items-center justify-center shadow-sm flex-shrink-0">
                     {photoUrl ? (
                       <img src={photoUrl} alt={displayName} className="h-full w-full object-cover" onError={() => setImgError(true)} />
                     ) : (
-                      <User className="h-6 w-6 text-white" />
+                      <span className="text-xs font-bold text-white tracking-wide">
+                        {getInitials(displayName)}
+                      </span>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    <h4 className="text-[13px] font-bold text-[#0f2847] truncate">
                       {displayName}
                     </h4>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-[11px] text-slate-500 truncate">
                       {displayEmail}
                     </p>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#A64D20]/10 text-[#A64D20] border border-[#A64D20]/20">
+                        <RoleIcon className="h-2.5 w-2.5" />
+                        {roleInfo.label}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
               {/* Menu Navigation Links */}
               <div className="p-2 space-y-1">
-                {/* Profile Link */}
                 <motion.div custom={0} variants={itemVariants} initial="hidden" animate="visible">
                   <Link
                     href="/profile"
                     onClick={() => setIsUserMenuOpen(false)}
-                    className="flex items-center justify-between p-2.5 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-gray-50/80 dark:hover:bg-gray-950/50 hover:text-gray-600 dark:hover:text-gray-300 transition-all duration-200 group"
+                    className="flex items-center justify-between p-2 rounded-lg text-[#0f2847] hover:bg-[#A64D20]/10 hover:text-[#A64D20] transition-all duration-200 group"
                   >
-                    <div className="flex items-center space-x-3">
-                      <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-900/40 group-hover:bg-gray-100 dark:group-hover:bg-gray-900/80 transition-colors">
-                        <UserCircle className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                    <div className="flex items-center space-x-2.5">
+                      <div className="p-1.5 rounded-lg bg-[#A64D20]/10 text-[#A64D20] group-hover:bg-[#A64D20] group-hover:text-white transition-colors">
+                        <UserCircle className="h-4 w-4" />
                       </div>
                       <div>
-                        <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">My Profile</p>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500">Account settings & information</p>
+                        <p className="text-xs font-bold text-[#0f2847] group-hover:text-[#A64D20]">My Profile</p>
+                        <p className="text-[10.5px] text-slate-500">Account settings &amp; info</p>
                       </div>
                     </div>
-                    <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />
+                    <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-[#A64D20] group-hover:translate-x-0.5 transition-all" />
                   </Link>
                 </motion.div>
               </div>
 
-
-
               {/* Sign Out Section */}
-              <div className="p-2 border-t border-slate-100 dark:border-slate-800">
-                <motion.div custom={2} variants={itemVariants} initial="hidden" animate="visible">
+              <div className="p-2 border-t border-slate-200/80 bg-white/50">
+                <motion.div custom={1} variants={itemVariants} initial="hidden" animate="visible">
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all duration-200 group"
+                    className="w-full flex items-center justify-between p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition-all duration-200 group cursor-pointer"
                   >
-                    <div className="flex items-center space-x-3">
-                      <div className="p-2 rounded-lg bg-red-50 dark:bg-red-950/50 group-hover:bg-red-100 dark:group-hover:bg-red-900/60 transition-colors">
-                        <LogOut className="h-4 w-4 text-red-500 group-hover:scale-110 transition-transform" />
+                    <div className="flex items-center space-x-2.5">
+                      <div className="p-1.5 rounded-lg bg-rose-50 text-rose-600 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+                        <LogOut className="h-4 w-4" />
                       </div>
-                      <span className="text-xs font-semibold text-red-600 dark:text-red-400">Sign Out</span>
+                      <span className="text-xs font-bold">Sign Out</span>
                     </div>
-                    <ChevronRight className="h-4 w-4 text-red-400 group-hover:translate-x-0.5 transition-all" />
+                    <ChevronRight className="h-4 w-4 text-rose-400 group-hover:translate-x-0.5 transition-all" />
                   </button>
                 </motion.div>
               </div>

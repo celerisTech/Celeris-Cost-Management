@@ -488,7 +488,7 @@ export default function ProjectPayments({ project, onBack }) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/30 py-6 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#fffcf7] py-6 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
@@ -811,7 +811,7 @@ export default function ProjectPayments({ project, onBack }) {
             {payments.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full">
-                  <thead className="bg-gray-50">
+                  <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>

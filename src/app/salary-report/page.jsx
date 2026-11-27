@@ -489,7 +489,7 @@ const SalaryDashboard = () => {
 
   if (loading)
     return (
-      <div className="flex flex-row h-screen bg-white">
+      <div className="flex flex-row h-screen bg-[#fffcf7]">
         {/* Navbar */}
         <Navbar />
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 w-full items-center justify-center">

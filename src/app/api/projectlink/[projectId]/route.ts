@@ -43,10 +43,8 @@ export async function GET(request, context) {
         se.CM_Labor_Items,
         se.CM_Other_Items,
         
-        -- Material cost
-        COALESCE((SELECT SUM(pp.CM_Total_Price) 
-         FROM ccms_project_products pp 
-         WHERE pp.CM_Project_ID = p.CM_Project_ID), 0) AS Total_Material_Cost,
+        -- Material cost removed
+        0 AS Total_Material_Cost,
         
         -- Labor cost
         COALESCE((SELECT SUM(
@@ -70,52 +68,9 @@ export async function GET(request, context) {
          JOIN ccms_labor l ON a.CM_Labor_ID = l.CM_Labor_Type_ID
          WHERE a.CM_Project_ID = p.CM_Project_ID), 0) AS Total_Labor_Cost,
          
-        -- Used Material Cost
-        COALESCE((
-          SELECT SUM(
-            COALESCE(
-              (SELECT pu.CM_Used_Quantity 
-              FROM ccms_project_product_updates pu 
-              WHERE pu.CM_Project_ID = pp.CM_Project_ID 
-              AND pu.CM_Product_ID = pp.CM_Product_ID
-              ORDER BY pu.CM_Updated_At DESC 
-              LIMIT 1), 0
-            ) * (pp.CM_Total_Price / NULLIF(
-              (pp.CM_Quantity + 
-                COALESCE(
-                  (SELECT pu.CM_Used_Quantity 
-                  FROM ccms_project_product_updates pu 
-                  WHERE pu.CM_Project_ID = pp.CM_Project_ID 
-                  AND pu.CM_Product_ID = pp.CM_Product_ID
-                  ORDER BY pu.CM_Updated_At DESC 
-                  LIMIT 1), 0
-                )
-              ), 0)
-            )
-          ) 
-          FROM ccms_project_products pp
-          WHERE pp.CM_Project_ID = p.CM_Project_ID
-        ), 0) AS Used_Material_Cost,
-        
-        -- Remaining Material Cost
-        COALESCE((
-          SELECT SUM(
-            pp.CM_Quantity * (pp.CM_Total_Price / NULLIF(
-              (pp.CM_Quantity + 
-                COALESCE(
-                  (SELECT pu.CM_Used_Quantity 
-                  FROM ccms_project_product_updates pu 
-                  WHERE pu.CM_Project_ID = pp.CM_Project_ID 
-                  AND pu.CM_Product_ID = pp.CM_Product_ID
-                  ORDER BY pu.CM_Updated_At DESC 
-                  LIMIT 1), 0
-                )
-              ), 0)
-            )
-          )
-          FROM ccms_project_products pp
-          WHERE pp.CM_Project_ID = p.CM_Project_ID
-        ), 0) AS Remaining_Material_Cost,
+        -- Used & Remaining Material Cost removed
+        0 AS Used_Material_Cost,
+        0 AS Remaining_Material_Cost,
         -- Transport cost
       COALESCE((
         SELECT SUM(t.CM_Total_Amount)
@@ -349,58 +304,8 @@ export async function GET(request, context) {
       Task_Progress: taskProgress
     };
 
-    // Fetch materials/products data with detailed price calculations
-    const materialsQuery = `
-      SELECT 
-            pp.CM_Product_ID,
-            pp.CM_Product_Name,
-            pp.CM_Quantity AS Total_Qty,
-
-            -- Join unit type name
-            ut.CM_Unit_Name AS Unit_Name,
-
-            pp.CM_Total_Price,
-
-            -- Calculate total used quantity
-            COALESCE(SUM(pu.CM_Used_Quantity), 0) AS Total_Used_Qty,
-
-            -- Remaining quantity
-            (pp.CM_Quantity - COALESCE(SUM(pu.CM_Used_Quantity), 0)) AS Remaining_Qty,
-
-            -- Unit price
-            (pp.CM_Total_Price / NULLIF(pp.CM_Quantity, 0)) AS Unit_Price,
-
-            -- Used price
-            COALESCE(SUM(pu.CM_Used_Quantity), 0) * (pp.CM_Total_Price / NULLIF(pp.CM_Quantity, 0)) AS Used_Price,
-
-            -- Remaining price
-            (pp.CM_Quantity - COALESCE(SUM(pu.CM_Used_Quantity), 0)) * (pp.CM_Total_Price / NULLIF(pp.CM_Quantity, 0)) AS Remaining_Price
-
-        FROM ccms_project_products pp
-
-        -- PRODUCT UPDATES JOIN
-        LEFT JOIN ccms_project_product_updates pu 
-            ON pu.CM_Project_ID = pp.CM_Project_ID 
-            AND pu.CM_Product_ID = pp.CM_Product_ID
-
-        -- UNIT TYPE JOIN
-        LEFT JOIN ccms_unit_type ut
-            ON ut.CM_Unit_ID = pp.CM_Unit_Type
-
-        WHERE pp.CM_Project_ID = ?
-
-        GROUP BY 
-            pp.CM_Product_ID,
-            pp.CM_Product_Name,
-            pp.CM_Quantity,
-            ut.CM_Unit_Name,
-            pp.CM_Total_Price
-
-        ORDER BY pp.CM_Product_Name
-
-
-    `;
-    const [materialsRows] = await db.query(materialsQuery, [projectId]);
+    // Materials/products removed
+    const materialsRows = [];
 
     // Fetch labor data
     const laborQuery = `
@@ -518,33 +423,8 @@ export async function GET(request, context) {
 
     const [transportRows] = await db.query(transportQuery, [projectId]);
 
-    // Get product updates
-    const productUpdatesQuery = `
-     SELECT 
-          pu.CM_Update_ID,
-          pu.CM_Product_ID,
-          pp.CM_Product_Name,
-          pu.CM_Original_Quantity,
-          pu.CM_Used_Quantity,
-          pu.CM_Remaining_Quantity,
-          pu.CM_Report,
-          pu.CM_Updated_By,
-          pu.CM_Updated_At,
-
-          -- Calculate per-unit cost (based on total allocated quantity)
-          (pp.CM_Total_Price / NULLIF(pp.CM_Quantity, 0)) AS Unit_Cost,
-
-          -- Calculate cost at time of update
-          pu.CM_Used_Quantity * (pp.CM_Total_Price / NULLIF(pp.CM_Quantity, 0)) AS Update_Cost
-
-      FROM ccms_project_product_updates pu
-      JOIN ccms_project_products pp 
-          ON pu.CM_Project_ID = pp.CM_Project_ID 
-          AND pu.CM_Product_ID = pp.CM_Product_ID
-      WHERE pu.CM_Project_ID = ?
-      ORDER BY pu.CM_Updated_At DESC;
-    `;
-    const [productUpdatesRows] = await db.query(productUpdatesQuery, [projectId]);
+    // Product updates removed
+    const productUpdatesRows = [];
 
     // Fetch all task updates for display
     const taskUpdatesQuery = `

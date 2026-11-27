@@ -24,7 +24,7 @@ export default function LaborsPage() {
       try {
         const [laborsRes, projectsRes] = await Promise.all([
           fetch('/api/labors'),
-          fetch('/api/projects')
+          fetch('/api/projects?type=simple')
         ]);
         const laborsData = await laborsRes.json();
         const projectsData = await projectsRes.json();
@@ -50,7 +50,7 @@ export default function LaborsPage() {
   // Loading state
   if (loading) {
     return (
-      <div className="flex flex-row h-screen bg-white">
+      <div className="flex flex-row h-screen bg-[#fffcf7]">
         <Navbar />
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 w-full items-center justify-center">
           <LoadingState message="Loading..." />
@@ -60,7 +60,7 @@ export default function LaborsPage() {
   }
 
   return (
-    <div className="flex flex-col sm:flex-row h-screen bg-white overflow-hidden">
+    <div className="flex flex-col sm:flex-row h-screen bg-[#fffcf7] overflow-hidden">
       <Navbar />
 
       {/* Labor Sidebar */}

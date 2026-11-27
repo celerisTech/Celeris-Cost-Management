@@ -367,7 +367,7 @@ export default function EmployeeChatPage() {
   useEffect(() => {
     const fetchProjects = async () => {
       try {
-        const res = await fetch("/api/projects");
+        const res = await fetch("/api/projects?type=simple");
         const data = await res.json();
         if (Array.isArray(data)) {
           setProjects(data);

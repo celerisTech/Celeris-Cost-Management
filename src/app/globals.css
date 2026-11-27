@@ -1,22 +1,42 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Book Antiqua", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif;
+  --font-serif: "Book Antiqua", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif;
+  --font-mono: "Book Antiqua", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --primary: #ffffff;
+  --background: #fffcf7;
+  --foreground: #0f2847;
+  --primary: #fffcf7;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--primary);
+  background: linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%);
   color: var(--foreground);
-  font-family: "Times New Roman", Times, serif;
+  font-family: "Book Antiqua", "Palatino Linotype", Palatino, "URW Palladio L", Georgia, serif;
+}
+
+/* Ensure all inputs, textareas, buttons, and selects inherit Book Antiqua and have crisp visible text */
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
+}
+
+input,
+textarea,
+select {
+  color: #0f172a !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
 }
 
 /* Styled scrollbars for all scrollable elements */
@@ -45,7 +65,7 @@ body {
 .overflow-auto::-webkit-scrollbar-thumb:hover,
 .overflow-y-auto::-webkit-scrollbar-thumb:hover,
 .overflow-x-auto::-webkit-scrollbar-thumb:hover {
-  background: #3b82f6; /* blue-500 */
+  background: #A64D20;
 }
 
 /* For Firefox compatibility */

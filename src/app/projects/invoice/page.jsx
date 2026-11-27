@@ -703,7 +703,7 @@ export default function StandaloneInvoicePage() {
   });
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-screen overflow-hidden bg-[#fffcf7]">
       <Navbar />
 
       <div className="flex-1 overflow-y-auto">

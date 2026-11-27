@@ -342,28 +342,28 @@ function AttendanceForm({ laborType }) {
   };
 
   return (
-    <div className="space-y-4">
-      {/* ---------- HEADER METRICS BAR (EXCEL STYLE) ---------- */}
-      <div className="bg-white border border-blue-200 rounded-xl p-2 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-1">
+    <div className="space-y-3">
+      {/* ---------- HEADER METRICS BAR (TEAMS STYLE) ---------- */}
+      <div className="bg-white border border-slate-200 rounded-xs p-2.5 sm:p-3 shadow-2xs space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
           <div>
-            <h2 className="text-xl sm:text-xl font-black text-blue-500 tracking-tight flex items-center gap-2">
-              <FiGrid className="text-blue-500" />
+            <h2 className="text-xs sm:text-sm font-bold text-[#A64D20] uppercase tracking-tight flex items-center gap-2">
+              <FiGrid className="text-[#A64D20]" />
               Daily Attendance Sheet
             </h2>
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 bg-blue-50 px-3 py-2 rounded-lg border border-blue-200">
-              <TbUsersGroup className="text-blue-700 text-lg" />
-              <span className="text-xs font-bold text-blue-900">{stats.total} Total Staff</span>
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-xs border border-slate-200">
+              <TbUsersGroup className="text-[#A64D20] text-sm" />
+              <span className="text-[11px] font-bold text-slate-700">{stats.total} Total Staff</span>
             </div>
 
             <button
               onClick={handleSubmit}
               disabled={isSubmitting || filteredEmployees.length === 0}
-              className="flex items-center gap-2 bg-blue-700 hover:bg-blue-800 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-md border border-blue-900 transition-all disabled:opacity-50 active:scale-95"
+              className="flex items-center gap-1.5 bg-[#A64D20] hover:bg-[#8d3f19] text-white px-3.5 py-1.5 rounded-xs font-bold text-xs shadow-2xs transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -380,42 +380,42 @@ function AttendanceForm({ laborType }) {
           </div>
         </div>
 
-        {/* Excel Metric KPI Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-emerald-50/70 border-l-4 border-emerald-600 rounded-lg p-2 flex items-center justify-between">
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+          <div className="bg-white border border-slate-200 rounded-xs p-2.5 shadow-2xs flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Present</p>
-              <h3 className="text-2xl font-black text-emerald-700">{stats.present}</h3>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">Present</p>
+              <h3 className="text-lg sm:text-xl font-black text-emerald-600 mt-0.5">{stats.present}</h3>
             </div>
-            <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold">
-              <FiCheckCircle size={20} />
+            <div className="p-1.5 rounded-md bg-emerald-50 text-emerald-600">
+              <FiCheckCircle size={16} />
             </div>
           </div>
 
-          <div className="bg-rose-50/70 border-l-4 border-rose-600 rounded-lg p-2 flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-xs p-2.5 shadow-2xs flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold text-rose-800 uppercase tracking-wider">Absent</p>
-              <h3 className="text-2xl font-black text-rose-700">{stats.absent}</h3>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">Absent</p>
+              <h3 className="text-lg sm:text-xl font-black text-rose-600 mt-0.5">{stats.absent}</h3>
             </div>
-            <div className="w-9 h-9 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold">
-              <FiX size={20} />
+            <div className="p-1.5 rounded-md bg-rose-50 text-rose-600">
+              <FiX size={16} />
             </div>
           </div>
 
-          <div className="bg-amber-50/70 border-l-4 border-amber-600 rounded-lg p-2 flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-xs p-2.5 shadow-2xs flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold text-amber-800 uppercase tracking-wider">Half Day</p>
-              <h3 className="text-2xl font-black text-amber-700">{stats.halfDay}</h3>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">Half Day</p>
+              <h3 className="text-lg sm:text-xl font-black text-amber-600 mt-0.5">{stats.halfDay}</h3>
             </div>
-            <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold">
-              <FiClock size={20} />
+            <div className="p-1.5 rounded-md bg-amber-50 text-amber-600">
+              <FiClock size={16} />
             </div>
           </div>
 
-          <div className="bg-blue-50/70 border-l-4 border-blue-600 rounded-lg p-2 flex items-center justify-between">
+          <div className="bg-white border border-slate-200 rounded-xs p-2.5 shadow-2xs flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold text-blue-900 uppercase tracking-wider">Total Hours</p>
-              <h3 className="text-2xl font-black text-blue-800">
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">Total Hours</p>
+              <h3 className="text-lg sm:text-xl font-black text-indigo-700 mt-0.5">
                 {Object.values(attendanceState).reduce((acc, curr) => {
                   if (curr.status === "Present") {
                     return acc + parseFloat(calculateTotalHours(curr.inTime, curr.outTime));
@@ -425,36 +425,36 @@ function AttendanceForm({ laborType }) {
                 }, 0).toFixed(1)} hrs
               </h3>
             </div>
-            <div className="w-9 h-9 rounded-full bg-blue-700 text-white flex items-center justify-center font-bold">
-              <FiWatch size={20} />
+            <div className="p-1.5 rounded-md bg-indigo-50 text-indigo-600">
+              <FiWatch size={16} />
             </div>
           </div>
         </div>
       </div>
 
       {/* ---------- TOOLBAR & FILTERS ---------- */}
-      <div className="bg-white">
-        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xs p-2.5 shadow-2xs space-y-2.5">
+        <div className="flex flex-col lg:flex-row gap-2.5 items-stretch lg:items-center justify-between">
           {/* Search & Date Input */}
-          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="relative">
-              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-blue-600" />
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
               <input
                 type="text"
                 placeholder="Filter by name or code..."
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-3 py-2 rounded-lg border border-blue-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 outline-none text-sm text-slate-800 font-medium placeholder-slate-400 bg-white"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xs border border-slate-200 focus:border-[#A64D20] focus:ring-1 focus:ring-[#A64D20] outline-none text-xs text-slate-800 font-medium placeholder-slate-400 bg-slate-50"
               />
             </div>
 
             <div className="relative">
-              <FiCalendar className="absolute left-3.5 top-1/2 -translate-y-1/2 text-blue-600" />
+              <FiCalendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs" />
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full pl-10 pr-3 py-2 rounded-lg border border-blue-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20 outline-none text-sm text-slate-800 font-medium bg-white"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xs border border-slate-200 focus:border-[#A64D20] focus:ring-1 focus:ring-[#A64D20] outline-none text-xs text-slate-800 font-medium bg-slate-50"
               />
             </div>
           </div>
@@ -463,9 +463,9 @@ function AttendanceForm({ laborType }) {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-300 hover:bg-blue-50 bg-white text-blue-900 font-bold text-xs shadow-sm transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xs border border-slate-200 hover:bg-slate-100 bg-white text-slate-700 font-bold text-xs shadow-2xs transition-colors cursor-pointer"
             >
-              <FiFilter className="text-blue-700" />
+              <FiFilter className="text-[#A64D20]" />
               <span>Bulk Quick Actions</span>
             </button>
 
@@ -486,12 +486,12 @@ function AttendanceForm({ laborType }) {
                   styles={{
                     control: (base) => ({
                       ...base,
-                      borderRadius: "0.5rem",
-                      borderColor: "#93c5fd",
-                      minHeight: "38px",
-                      fontSize: "0.85rem",
+                      borderRadius: "2px",
+                      borderColor: "#e2e8f0",
+                      minHeight: "32px",
+                      fontSize: "0.75rem",
                       boxShadow: "none",
-                      "&:hover": { borderColor: "#2563eb" }
+                      "&:hover": { borderColor: "#A64D20" }
                     })
                   }}
                 />
@@ -505,30 +505,30 @@ function AttendanceForm({ laborType }) {
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
-            className="pt-3 border-t border-blue-100 flex flex-wrap items-center gap-2"
+            className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center gap-1.5"
           >
-            <span className="text-xs font-bold text-slate-600 uppercase tracking-wider mr-2">Set All:</span>
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mr-1">Set All:</span>
             <button
               onClick={() => updateAllStatus("Present")}
-              className="px-3 py-1.5 rounded-lg bg-emerald-200 text-gray-700 font-bold text-xs hover:bg-emerald-300 shadow-sm transition-colors"
+              className="px-2.5 py-1 rounded-xs bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold text-[11px] hover:bg-emerald-200 transition-colors cursor-pointer"
             >
               Mark All Present
             </button>
             <button
               onClick={() => updateAllStatus("Absent")}
-              className="px-3 py-1.5 rounded-lg bg-rose-200 text-gray-700 font-bold text-xs hover:bg-rose-300 shadow-sm transition-colors"
+              className="px-2.5 py-1 rounded-xs bg-rose-100 text-rose-800 border border-rose-300 font-bold text-[11px] hover:bg-rose-200 transition-colors cursor-pointer"
             >
               Mark All Absent
             </button>
             <button
               onClick={() => updateAllStatus("Half-Day")}
-              className="px-3 py-1.5 rounded-lg bg-amber-200 text-gray-700 font-bold text-xs hover:bg-amber-300 shadow-sm transition-colors"
+              className="px-2.5 py-1 rounded-xs bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] hover:bg-amber-200 transition-colors cursor-pointer"
             >
               Mark All Half Day
             </button>
             <button
               onClick={() => updateAllStatus("Week-Off")}
-              className="px-3 py-1.5 rounded-lg bg-blue-200 text-gray-700 font-bold text-xs hover:bg-blue-300 shadow-sm transition-colors"
+              className="px-2.5 py-1 rounded-xs bg-blue-100 text-blue-800 border border-blue-300 font-bold text-[11px] hover:bg-blue-200 transition-colors cursor-pointer"
             >
               Mark All Week Off
             </button>
@@ -536,67 +536,66 @@ function AttendanceForm({ laborType }) {
         )}
       </div>
 
-      {/* ---------- RESPONSIVE EXCEL TABLE & MOBILE GRID ---------- */}
-      <div className="bg-white border border-blue-200 rounded-xl shadow-md overflow-hidden">
+      {/* ---------- RESPONSIVE TABLE & MOBILE GRID ---------- */}
+      <div className="bg-white border border-slate-300 rounded-xs shadow-2xs overflow-hidden">
         {isLoading ? (
-          <div className="p-12 text-center">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-blue-50 mb-3 border border-blue-200">
-              <FiLoader className="w-7 h-7 text-blue-700 animate-spin" />
+          <div className="p-10 text-center">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#fff7fa] mb-3 border border-slate-200">
+              <FiLoader className="w-6 h-6 text-[#A64D20] animate-spin" />
             </div>
-            <h3 className="text-base font-bold text-blue-900 mb-1">Loading Excel Spreadsheet Data</h3>
+            <h3 className="text-sm font-bold text-slate-800 mb-1">Loading Attendance Sheet</h3>
             <p className="text-xs text-slate-500">Fetching employee records for {laborType}...</p>
           </div>
         ) : (
           <>
-            {/* ================= DESKTOP VIEW: EXCEL SPREADSHEET TABLE ================= */}
+            {/* ================= DESKTOP VIEW: BORDERED SPREADSHEET TABLE ================= */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full border-collapse border border-blue-200 bg-white text-xs">
-                <thead>
-                  <tr className="bg-blue-200 text-gray-800 border-b-2 border-blue-500 text-left font-bold uppercase tracking-wider">
-                    <th className="border border-blue-300/60 p-2.5 w-12 text-center">#</th>
-                    <th className="border border-blue-300/60 p-2.5 min-w-[200px]">Employee Name & Code</th>
-                    <th className="border border-blue-300/60 p-2.5 w-36 text-center">Status</th>
+              <table className="w-full border-collapse bg-white text-[11px]">
+                <thead className="sticky top-0 z-20 bg-slate-100 shadow-[0_1px_0_0_#cbd5e1] ring-1 ring-slate-300">
+                  <tr>
+                    <th className="border border-slate-300 px-2 py-1.5 w-10 text-center font-bold text-[#A64D20] bg-slate-100">#</th>
+                    <th className="border border-slate-300 px-2 py-1.5 min-w-[190px] text-left font-bold text-[#A64D20] bg-slate-100">Employee Name &amp; Code</th>
+                    <th className="border border-slate-300 px-2 py-1.5 w-32 text-center font-bold text-[#A64D20] bg-slate-100">Status</th>
                     {laborType !== "Office" && (
-                      <th className="border border-blue-300/60 p-2.5 min-w-[180px]">Project Assignment</th>
+                      <th className="border border-slate-300 px-2 py-1.5 min-w-[180px] text-left font-bold text-[#A64D20] bg-slate-100">Project Assignment</th>
                     )}
-                    <th className="border border-blue-300/60 p-2.5 w-36 text-center">In Time</th>
-                    <th className="border border-blue-300/60 p-2.5 w-36 text-center">Out Time</th>
-                    <th className="border border-blue-300/60 p-2.5 w-28 text-center">Shift</th>
-                    <th className="border border-blue-300/60 p-2.5 min-w-[200px]">Remarks / Notes</th>
+                    <th className="border border-slate-300 px-2 py-1.5 w-32 text-center font-bold text-[#A64D20] bg-slate-100">In Time</th>
+                    <th className="border border-slate-300 px-2 py-1.5 w-32 text-center font-bold text-[#A64D20] bg-slate-100">Out Time</th>
+                    <th className="border border-slate-300 px-2 py-1.5 w-24 text-center font-bold text-[#A64D20] bg-slate-100">Shift</th>
+                    <th className="border border-slate-300 px-2 py-1.5 min-w-[180px] text-left font-bold text-[#A64D20] bg-slate-100">Remarks / Notes</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-blue-100">
+                <tbody className="bg-white">
                   {filteredEmployees.map((emp, index) => {
                     const state = attendanceState[emp.CM_Labor_Type_ID] || {};
                     const isPresent = state.status === "Present" || state.status === "Half-Day";
-                    const isOdd = index % 2 === 1;
 
                     return (
                       <tr
                         key={emp.CM_Labor_Type_ID}
-                        className={`transition-colors hover:bg-blue-100/50 ${isOdd ? "bg-blue-50/40" : "bg-white"} ${!isPresent ? "opacity-90" : ""}`}
+                        className={`transition-colors even:bg-slate-50 hover:bg-[#fff7fa]/70 ${!isPresent ? "opacity-90" : ""}`}
                       >
                         {/* Index */}
-                        <td className="border border-blue-200 p-2 text-center font-bold text-slate-700 bg-slate-50">
+                        <td className="border border-slate-300 px-2 py-1.5 text-center font-mono text-slate-400">
                           {index + 1}
                         </td>
 
                         {/* Employee Name */}
-                        <td className="border border-blue-200 p-2">
-                          <div className="font-bold text-slate-900 text-sm">
+                        <td className="border border-slate-300 px-2 py-1.5">
+                          <div className="font-bold text-slate-900">
                             {emp.CM_First_Name} {emp.CM_Last_Name}
                           </div>
-                          <div className="text-[11px] text-blue-700 font-semibold">{emp.CM_Labor_Code}</div>
+                          <div className="text-[10px] text-[#A64D20] font-semibold">{emp.CM_Labor_Code}</div>
                         </td>
 
                         {/* Status Selector */}
-                        <td className="border border-blue-200 p-1 text-center">
+                        <td className="border border-slate-300 p-1 text-center">
                           <select
                             value={state.status}
                             onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "status", e.target.value)}
-                            className={`w-full py-1.5 px-2 text-xs rounded border outline-none font-bold cursor-pointer transition-all ${getStatusColor(state.status)}`}
+                            className={`w-full py-1 px-1.5 text-[11px] rounded-xs border outline-none font-bold cursor-pointer transition-all ${getStatusColor(state.status)}`}
                           >
-                            <option value="Present" className="bg-white text-emerald-300 font-bold">Present</option>
+                            <option value="Present" className="bg-white text-emerald-700 font-bold">Present</option>
                             <option value="Absent" className="bg-white text-rose-700 font-bold">Absent</option>
                             <option value="Half-Day" className="bg-white text-amber-700 font-bold">Half-Day</option>
                             <option value="Week-Off" className="bg-white text-blue-700 font-bold">Week-Off</option>
@@ -605,12 +604,12 @@ function AttendanceForm({ laborType }) {
 
                         {/* Project Select */}
                         {laborType !== "Office" && (
-                          <td className="border border-blue-200 p-1">
+                          <td className="border border-slate-300 p-1">
                             <select
                               disabled={!isPresent || locationRestricted}
                               value={state.projectId || ""}
                               onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "projectId", e.target.value)}
-                              className="w-full py-1.5 px-2 text-xs border border-blue-200 rounded outline-none bg-white text-slate-800 focus:border-blue-600 disabled:bg-slate-100 disabled:opacity-60"
+                              className="w-full py-1 px-1.5 text-[11px] border border-slate-300 rounded-xs outline-none bg-white text-slate-800 focus:border-[#A64D20] disabled:bg-slate-100 disabled:opacity-60"
                             >
                               <option value="" disabled>{locationRestricted ? (globalProject?.label || "Global Project Required") : "Select project..."}</option>
                               {projects.map(p => (
@@ -621,12 +620,12 @@ function AttendanceForm({ laborType }) {
                         )}
 
                         {/* In Time */}
-                        <td className="border border-blue-200 p-1 text-center">
-                          <div className={`flex items-center justify-center bg-white border border-blue-200 rounded py-1 px-1 ${!isPresent ? "opacity-40 pointer-events-none" : ""}`}>
+                        <td className="border border-slate-300 p-1 text-center">
+                          <div className={`flex items-center justify-center bg-white border border-slate-300 rounded-xs py-0.5 px-1 ${!isPresent ? "opacity-40 pointer-events-none" : ""}`}>
                             <select
                               value={state.inTime?.hour}
                               onChange={e => updateRow(emp.CM_Labor_Type_ID, "inTime", { ...state.inTime, hour: e.target.value })}
-                              className="bg-transparent outline-none text-xs font-bold text-slate-800 w-7 text-center"
+                              className="bg-transparent outline-none text-[11px] font-bold text-slate-800 w-7 text-center"
                             >
                               {Array.from({ length: 12 }, (_, i) => i + 1).map(h => 
                                 <option key={h} value={h}>{h.toString().padStart(2, '0')}</option>
@@ -637,12 +636,12 @@ function AttendanceForm({ laborType }) {
                               type="text"
                               value={state.inTime?.minute || "00"}
                               onChange={e => updateRow(emp.CM_Labor_Type_ID, "inTime", { ...state.inTime, minute: e.target.value })}
-                              className="w-6 bg-transparent outline-none text-xs font-bold text-slate-800 text-center"
+                              className="w-6 bg-transparent outline-none text-[11px] font-bold text-slate-800 text-center"
                             />
                             <button
                               type="button"
                               onClick={() => updateRow(emp.CM_Labor_Type_ID, "inTime", { ...state.inTime, period: state.inTime.period === "AM" ? "PM" : "AM" })}
-                              className="px-1 py-0.5 text-[10px] bg-blue-100 text-blue-900 font-bold rounded hover:bg-blue-200 ml-1"
+                              className="px-1 py-0.5 text-[10px] bg-slate-100 text-[#A64D20] border border-slate-200 font-bold rounded-xs hover:bg-slate-200 ml-1"
                             >
                               {state.inTime?.period}
                             </button>
@@ -650,12 +649,12 @@ function AttendanceForm({ laborType }) {
                         </td>
 
                         {/* Out Time */}
-                        <td className="border border-blue-200 p-1 text-center">
-                          <div className={`flex items-center justify-center bg-white border border-blue-200 rounded py-1 px-1 ${!isPresent ? "opacity-40 pointer-events-none" : ""}`}>
+                        <td className="border border-slate-300 p-1 text-center">
+                          <div className={`flex items-center justify-center bg-white border border-slate-300 rounded-xs py-0.5 px-1 ${!isPresent ? "opacity-40 pointer-events-none" : ""}`}>
                             <select
                               value={state.outTime?.hour}
                               onChange={e => updateRow(emp.CM_Labor_Type_ID, "outTime", { ...state.outTime, hour: e.target.value })}
-                              className="bg-transparent outline-none text-xs font-bold text-slate-800 w-7 text-center"
+                              className="bg-transparent outline-none text-[11px] font-bold text-slate-800 w-7 text-center"
                             >
                               {Array.from({ length: 12 }, (_, i) => i + 1).map(h => 
                                 <option key={h} value={h}>{h.toString().padStart(2, '0')}</option>
@@ -666,12 +665,12 @@ function AttendanceForm({ laborType }) {
                               type="text"
                               value={state.outTime?.minute || "00"}
                               onChange={e => updateRow(emp.CM_Labor_Type_ID, "outTime", { ...state.outTime, minute: e.target.value })}
-                              className="w-6 bg-transparent outline-none text-xs font-bold text-slate-800 text-center"
+                              className="w-6 bg-transparent outline-none text-[11px] font-bold text-slate-800 text-center"
                             />
                             <button
                               type="button"
                               onClick={() => updateRow(emp.CM_Labor_Type_ID, "outTime", { ...state.outTime, period: state.outTime.period === "AM" ? "PM" : "AM" })}
-                              className="px-1 py-0.5 text-[10px] bg-blue-100 text-blue-900 font-bold rounded hover:bg-blue-200 ml-1"
+                              className="px-1 py-0.5 text-[10px] bg-slate-100 text-[#A64D20] border border-slate-200 font-bold rounded-xs hover:bg-slate-200 ml-1"
                             >
                               {state.outTime?.period}
                             </button>
@@ -679,24 +678,24 @@ function AttendanceForm({ laborType }) {
                         </td>
 
                         {/* Shift */}
-                        <td className="border border-blue-200 p-1">
+                        <td className="border border-slate-300 p-1">
                           <input
                             type="text"
                             placeholder="Shift"
                             value={state.shift || ""}
                             onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "shift", e.target.value)}
-                            className="w-full py-1.5 px-2 text-xs border border-blue-200 rounded outline-none bg-white text-slate-800 text-center font-medium focus:border-blue-600"
+                            className="w-full py-1 px-1.5 text-[11px] border border-slate-300 rounded-xs outline-none bg-white text-slate-800 text-center font-medium focus:border-[#A64D20]"
                           />
                         </td>
 
                         {/* Remarks */}
-                        <td className="border border-blue-200 p-1">
+                        <td className="border border-slate-300 p-1">
                           <input
                             type="text"
                             placeholder="Remarks..."
                             value={state.remarks || ""}
                             onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "remarks", e.target.value)}
-                            className="w-full py-1.5 px-2 text-xs border border-blue-200 rounded outline-none bg-white text-slate-800 focus:border-blue-600"
+                            className="w-full py-1 px-1.5 text-[11px] border border-slate-300 rounded-xs outline-none bg-white text-slate-800 focus:border-[#A64D20]"
                           />
                         </td>
                       </tr>
@@ -705,13 +704,13 @@ function AttendanceForm({ laborType }) {
 
                   {filteredEmployees.length === 0 && (
                     <tr>
-                      <td colSpan={laborType !== "Office" ? 8 : 7} className="p-8 text-center bg-white">
+                      <td colSpan={laborType !== "Office" ? 8 : 7} className="p-8 text-center bg-white border border-slate-300">
                         <div className="flex flex-col items-center justify-center">
-                          <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mb-2 border border-blue-200">
-                            <FiUser className="w-6 h-6 text-blue-600" />
+                          <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mb-2 border border-slate-200">
+                            <FiUser className="w-5 h-5 text-[#A64D20]" />
                           </div>
-                          <h3 className="text-sm font-bold text-blue-900 mb-1">No Employees Found</h3>
-                          <p className="text-xs text-slate-500">
+                          <h3 className="text-xs font-bold text-slate-800 mb-0.5">No Employees Found</h3>
+                          <p className="text-[11px] text-slate-500">
                             {searchTerm ? `No employee matching "${searchTerm}"` : "No employees registered under this category."}
                           </p>
                         </div>
@@ -722,16 +721,16 @@ function AttendanceForm({ laborType }) {
               </table>
             </div>
 
-            {/* ================= MOBILE VIEW: RESPONSIVE EXCEL GRID CARDS ================= */}
-            <div className="md:hidden p-3 bg-slate-50">
+            {/* ================= MOBILE VIEW: RESPONSIVE CARDS ================= */}
+            <div className="md:hidden p-2.5 bg-slate-50">
               {filteredEmployees.length === 0 ? (
-                <div className="p-6 text-center bg-white rounded-xl border border-blue-200">
-                  <FiUser className="w-8 h-8 text-blue-500 mx-auto mb-2" />
-                  <h3 className="text-sm font-bold text-blue-900">No Employees Found</h3>
-                  <p className="text-xs text-slate-500">Try adjusting your search criteria.</p>
+                <div className="p-6 text-center bg-white rounded-xs border border-slate-200">
+                  <FiUser className="w-7 h-7 text-[#A64D20] mx-auto mb-2" />
+                  <h3 className="text-xs font-bold text-slate-800">No Employees Found</h3>
+                  <p className="text-[11px] text-slate-500">Try adjusting your search criteria.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {filteredEmployees.map((emp, index) => {
                     const state = attendanceState[emp.CM_Labor_Type_ID] || {};
                     const isPresent = state.status === "Present" || state.status === "Half-Day";
@@ -739,40 +738,40 @@ function AttendanceForm({ laborType }) {
                     return (
                       <div
                         key={emp.CM_Labor_Type_ID}
-                        className="bg-white rounded-xl border border-blue-300 shadow-sm overflow-hidden flex flex-col"
+                        className="bg-white rounded-xs border border-slate-300 shadow-2xs overflow-hidden flex flex-col"
                       >
                         {/* Header Bar */}
-                        <div className="bg-blue-100 text-gray-700 px-3 py-2 flex items-center justify-between border-b border-blue-900">
+                        <div className="bg-slate-100 text-slate-800 px-3 py-2 flex items-center justify-between border-b border-slate-300">
                           <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-gray-100 text-gray-800 text-[10px] font-bold flex items-center justify-center border border-blue-500">
+                            <span className="w-5 h-5 rounded-full bg-white text-[#A64D20] text-[10px] font-bold flex items-center justify-center border border-slate-300">
                               {index + 1}
                             </span>
                             <div>
-                              <h4 className="font-bold text-xs text-gray-700">
+                              <h4 className="font-bold text-xs text-slate-900">
                                 {emp.CM_First_Name} {emp.CM_Last_Name}
                               </h4>
-                              <span className="text-[10px] text-gray-600">{emp.CM_Labor_Code}</span>
+                              <span className="text-[10px] text-slate-500">{emp.CM_Labor_Code}</span>
                             </div>
                           </div>
 
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${getStatusColor(state.status)}`}>
+                          <span className={`px-2 py-0.5 rounded-xs text-[10px] font-bold uppercase border ${getStatusColor(state.status)}`}>
                             {state.status}
                           </span>
                         </div>
 
                         {/* Body Grid Controls */}
-                        <div className="p-3 space-y-3 bg-white text-xs">
+                        <div className="p-3 space-y-2.5 bg-white text-xs">
                           {/* Quick Status Buttons */}
                           <div>
-                            <label className="text-[10px] font-bold text-blue-900 uppercase block mb-1">Mark Status</label>
+                            <label className="text-[10px] font-bold text-[#A64D20] uppercase block mb-1">Mark Status</label>
                             <div className="grid grid-cols-4 gap-1">
                               {["Present", "Absent", "Half-Day", "Week-Off"].map(st => (
                                 <button
                                   key={st}
                                   type="button"
                                   onClick={() => updateRow(emp.CM_Labor_Type_ID, "status", st)}
-                                  className={`py-1.5 px-1 rounded text-[10px] font-bold border text-center transition-all ${
-                                    state.status === st ? getStatusColor(st) : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50"
+                                  className={`py-1 px-1 rounded-xs text-[10px] font-bold border text-center transition-all ${
+                                    state.status === st ? getStatusColor(st) : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
                                   }`}
                                 >
                                   {st === "Half-Day" ? "Half" : st === "Week-Off" ? "Off" : st}
@@ -784,12 +783,12 @@ function AttendanceForm({ laborType }) {
                           {/* Project Assignment */}
                           {laborType !== "Office" && (
                             <div>
-                              <label className="text-[10px] font-bold text-blue-900 uppercase block mb-1">Project Site</label>
+                              <label className="text-[10px] font-bold text-[#A64D20] uppercase block mb-1">Project Site</label>
                               <select
                                 disabled={!isPresent || locationRestricted}
                                 value={state.projectId || ""}
                                 onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "projectId", e.target.value)}
-                                className="w-full py-1.5 px-2 text-xs border border-blue-300 rounded bg-white text-slate-800 outline-none disabled:bg-slate-100 disabled:opacity-60"
+                                className="w-full py-1.5 px-2 text-xs border border-slate-300 rounded-xs bg-white text-slate-800 outline-none focus:border-[#A64D20] disabled:bg-slate-100 disabled:opacity-60"
                               >
                                 <option value="" disabled>{locationRestricted ? (globalProject?.label || "Global Project Required") : "Select project..."}</option>
                                 {projects.map(p => (
@@ -802,8 +801,8 @@ function AttendanceForm({ laborType }) {
                           {/* Times Grid */}
                           <div className="grid grid-cols-2 gap-2">
                             <div>
-                              <label className="text-[10px] font-bold text-blue-900 uppercase block mb-1">In Time</label>
-                              <div className={`flex items-center justify-between border border-blue-200 rounded p-1 bg-blue-50/30 ${!isPresent ? "opacity-50 pointer-events-none" : ""}`}>
+                              <label className="text-[10px] font-bold text-[#A64D20] uppercase block mb-1">In Time</label>
+                              <div className={`flex items-center justify-between border border-slate-300 rounded-xs p-1 bg-slate-50 ${!isPresent ? "opacity-50 pointer-events-none" : ""}`}>
                                 <select
                                   value={state.inTime?.hour}
                                   onChange={e => updateRow(emp.CM_Labor_Type_ID, "inTime", { ...state.inTime, hour: e.target.value })}
@@ -823,7 +822,7 @@ function AttendanceForm({ laborType }) {
                                 <button
                                   type="button"
                                   onClick={() => updateRow(emp.CM_Labor_Type_ID, "inTime", { ...state.inTime, period: state.inTime.period === "AM" ? "PM" : "AM" })}
-                                  className="px-1 py-0.5 text-[9px] bg-blue-700 text-white font-bold rounded"
+                                  className="px-1 py-0.5 text-[9px] bg-[#A64D20] text-white font-bold rounded-xs"
                                 >
                                   {state.inTime?.period}
                                 </button>
@@ -831,8 +830,8 @@ function AttendanceForm({ laborType }) {
                             </div>
 
                             <div>
-                              <label className="text-[10px] font-bold text-blue-900 uppercase block mb-1">Out Time</label>
-                              <div className={`flex items-center justify-between border border-blue-200 rounded p-1 bg-blue-50/30 ${!isPresent ? "opacity-50 pointer-events-none" : ""}`}>
+                              <label className="text-[10px] font-bold text-[#A64D20] uppercase block mb-1">Out Time</label>
+                              <div className={`flex items-center justify-between border border-slate-300 rounded-xs p-1 bg-slate-50 ${!isPresent ? "opacity-50 pointer-events-none" : ""}`}>
                                 <select
                                   value={state.outTime?.hour}
                                   onChange={e => updateRow(emp.CM_Labor_Type_ID, "outTime", { ...state.outTime, hour: e.target.value })}
@@ -852,7 +851,7 @@ function AttendanceForm({ laborType }) {
                                 <button
                                   type="button"
                                   onClick={() => updateRow(emp.CM_Labor_Type_ID, "outTime", { ...state.outTime, period: state.outTime.period === "AM" ? "PM" : "AM" })}
-                                  className="px-1 py-0.5 text-[9px] bg-blue-700 text-white font-bold rounded"
+                                  className="px-1 py-0.5 text-[9px] bg-[#A64D20] text-white font-bold rounded-xs"
                                 >
                                   {state.outTime?.period}
                                 </button>
@@ -868,7 +867,7 @@ function AttendanceForm({ laborType }) {
                                 placeholder="Shift (e.g. Day)"
                                 value={state.shift || ""}
                                 onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "shift", e.target.value)}
-                                className="w-full border border-blue-200 rounded px-2 py-1 text-xs outline-none bg-white font-medium"
+                                className="w-full border border-slate-300 rounded-xs px-2 py-1 text-xs outline-none bg-white font-medium focus:border-[#A64D20]"
                               />
                             </div>
                             <div>
@@ -877,7 +876,7 @@ function AttendanceForm({ laborType }) {
                                 placeholder="Remarks..."
                                 value={state.remarks || ""}
                                 onChange={(e) => updateRow(emp.CM_Labor_Type_ID, "remarks", e.target.value)}
-                                className="w-full border border-blue-200 rounded px-2 py-1 text-xs outline-none bg-white"
+                                className="w-full border border-slate-300 rounded-xs px-2 py-1 text-xs outline-none bg-white focus:border-[#A64D20]"
                               />
                             </div>
                           </div>
@@ -894,13 +893,13 @@ function AttendanceForm({ laborType }) {
 
       {/* ---------- FOOTER SAVE BAR ---------- */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="text-xs font-bold text-blue-900">
+        <div className="text-xs font-bold text-slate-600">
         </div>
 
         <button
           onClick={handleSubmit}
           disabled={isSubmitting || filteredEmployees.length === 0}
-          className="w-full sm:w-auto px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm rounded-lg shadow-md border border-blue-900 transition-all disabled:opacity-50 flex items-center justify-center gap-2 active:scale-95"
+          className="w-full sm:w-auto px-5 py-2 bg-[#A64D20] hover:bg-[#8d3f19] text-white font-bold text-xs rounded-xs shadow-2xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           {isSubmitting ? (
             <>
@@ -909,8 +908,8 @@ function AttendanceForm({ laborType }) {
             </>
           ) : (
             <>
-              <FiCheckSquare size={16} />
-              <span>Save & Submit Register</span>
+              <FiCheckSquare size={15} />
+              <span>Save &amp; Submit Register</span>
             </>
           )}
         </button>
@@ -918,8 +917,8 @@ function AttendanceForm({ laborType }) {
 
       {/* Location Warning for Engineers */}
       {locationRestricted && !globalProject && (
-        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl flex items-center gap-3">
-          <FiNavigation className="text-amber-700 text-lg flex-shrink-0" />
+        <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xs flex items-center gap-2.5">
+          <FiNavigation className="text-amber-700 text-base flex-shrink-0" />
           <p className="text-xs font-bold text-amber-900">
             Engineer Location Guard Enabled: Please select a Project Site in the toolbar above before submitting attendance.
           </p>

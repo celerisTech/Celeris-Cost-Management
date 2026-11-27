@@ -50,16 +50,22 @@ export default function ProjectCostReport() {
   const projectTypeCounts = React.useMemo(() => {
     const counts = {
       total: projects.length,
-      'Web Development': projects.filter(p => p.CM_Project_Type === 'Web Development').length,
-      'Mobile Application': projects.filter(p => p.CM_Project_Type === 'Mobile Application').length,
-      'Other': 0
+      'Web Application': 0,
+      'Mobile Application': 0,
+      'Web Development': 0,
+      'Others': 0
     };
 
-    // Add any other project types dynamically
     projects.forEach(project => {
-      if (project.CM_Project_Type && !['Web Development', 'Mobile Application'].includes(project.CM_Project_Type)) {
-        counts['Other'] = (counts['Other'] || 0) + 1;
-        counts[project.CM_Project_Type] = (counts[project.CM_Project_Type] || 0) + 1;
+      const type = project.CM_Project_Type?.trim();
+      if (type === 'Web Application') {
+        counts['Web Application']++;
+      } else if (type === 'Mobile Application') {
+        counts['Mobile Application']++;
+      } else if (type === 'Web Development') {
+        counts['Web Development']++;
+      } else {
+        counts['Others']++;
       }
     });
 
@@ -281,7 +287,7 @@ export default function ProjectCostReport() {
 
   if (loading)
     return (
-      <div className="flex flex-row h-screen bg-white">
+      <div className="flex flex-row h-screen bg-[#fffcf7]">
         {/* Navbar */}
         <Navbar />
         <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 w-full items-center justify-center">
@@ -311,7 +317,7 @@ export default function ProjectCostReport() {
   }
 
   return (
-    <div className="flex flex-row h-screen bg-white">
+    <div className="flex flex-row h-screen bg-[#fffcf7]">
       {/* Navbar */}
       <Navbar />
 
@@ -710,20 +716,20 @@ export default function ProjectCostReport() {
           {/* Desktop View: Full Excel-style Table Layout (1024px and above) */}
           <div className="hidden lg:block overflow-x-auto border-t border-gray-300">
             <table className="w-full border-collapse text-xs">
-              <thead className="bg-[#f3f4f6] sticky top-0 z-20 shadow-sm border-b-2 border-gray-300">
-                <tr className="text-left font-bold text-gray-700">
-                  <th className="px-2 py-2 border-r border-l border-gray-300 w-10 text-center bg-gray-100">
+              <thead className="bg-white sticky top-0 z-20 border-b border-slate-200">
+                <tr className="text-left font-bold text-[#A64D20] text-[10px] sm:text-[11px] uppercase tracking-tight">
+                  <th className="px-2 py-2.5 border-r border-slate-200 w-10 text-center bg-white">
                     <button
                       onClick={toggleSelectAll}
                       className={`w-4 h-4 rounded border flex items-center justify-center transition-all mx-auto ${selectAll
-                        ? 'bg-blue-600 border-blue-600 text-white'
-                        : 'bg-white border-gray-400 hover:border-blue-500'
+                        ? 'bg-[#A64D20] border-[#A64D20] text-white'
+                        : 'bg-white border-gray-400 hover:border-[#A64D20]'
                         }`}
                     >
                       {selectAll && <Check className="w-2.5 h-2.5" />}
                     </button>
                   </th>
-                  <th className="px-2 py-2 border-r border-l border-gray-300 w-10 text-center bg-gray-100">#</th>
+                  <th className="px-2 py-2.5 border-r border-slate-200 w-10 text-center bg-white">#</th>
                   {[
                     { key: 'project_info', label: 'PROJECT NAME & CODE', sortable: false, width: 'min-w-[300px]' },
                     { key: 'CM_Project_Type', label: 'PROJECT TYPE', sortable: true, width: 'w-[12%]' },
@@ -733,7 +739,7 @@ export default function ProjectCostReport() {
                   ].map(({ key, label, sortable, align = 'left', width }) => (
                     <th
                       key={key}
-                      className={`px-3 py-2 border-r border-l border-gray-300 text-${align} uppercase tracking-tighter cursor-pointer hover:bg-gray-200 transition-colors ${width}`}
+                      className={`px-3 py-2.5 border-r border-slate-200 text-${align} uppercase tracking-tight cursor-pointer hover:bg-[#fff7fa]/80 transition-colors ${width}`}
                       onClick={() => sortable && handleSort(key)}
                     >
                       <div className={`flex items-center ${align === 'right' ? 'justify-end' : 'justify-start'} gap-1`}>
@@ -742,7 +748,7 @@ export default function ProjectCostReport() {
                       </div>
                     </th>
                   ))}
-                  <th className="px-2 py-2 text-center bg-gray-100 border-r border-gray-300">ACTIONS</th>
+                  <th className="px-2 py-2.5 text-center bg-white">ACTIONS</th>
                 </tr>
               </thead>
               <tbody className="bg-white">

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import LoadingState from "@/app/components/LoadingState";
 import {
   ArrowLeft,
   BarChart3,
@@ -38,6 +39,12 @@ export default function ExecutivePerformancePage() {
   const [salaryTotals, setSalaryTotals] = useState({});
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
@@ -257,8 +264,8 @@ export default function ExecutivePerformancePage() {
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="h-[calc(100dvh-140px)] min-h-[420px] rounded-xs border border-slate-300 bg-white shadow-sm flex flex-col overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between shrink-0">
             <div>
               <h2 className="text-lg font-semibold text-slate-800">Executive Breakdown</h2>
               <p className="text-sm text-slate-500">Sorted by total leads</p>
@@ -276,49 +283,103 @@ export default function ExecutivePerformancePage() {
           </div>
 
           {loading ? (
-            <div className="flex min-h-[220px] items-center justify-center">
-              <div className="flex items-center gap-2 text-slate-500">
-                <Loader2 size={18} className="animate-spin" />
-                Loading performance data...
-              </div>
-            </div>
+            <LoadingState fullscreen={false} message="Loading performance data..." />
           ) : filteredExecutives.length === 0 ? (
             <div className="flex min-h-[220px] items-center justify-center px-4 text-center text-slate-500">
               No executive performance data found for the selected range.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Executive</th>
-                    <th className="px-4 py-3 text-center">Leads</th>
-                    <th className="px-4 py-3 text-center">Demo</th>
-                    <th className="px-4 py-3 text-center">Proposal</th>
-                    <th className="px-4 py-3 text-center">Convert</th>
-                    <th className="px-4 py-3 text-center">Rejected</th>
-                    <th className="px-4 py-3 text-center">Visits</th>
-                    <th className="px-4 py-3 text-center">Calls</th>
-                    <th className="px-4 py-3 text-center">Follow-up</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredExecutives.map((item, index) => (
-                    <tr key={item.executive_id || index} className="border-t border-slate-100 hover:bg-slate-50">
-                      <td className="px-4 py-3 font-semibold text-slate-800">{item.executive_name || "Unassigned"}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.total_leads)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.demo_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.proposal_sent_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.converted_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.not_interested_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.visit_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.call_count)}</td>
-                      <td className="px-4 py-3 text-center text-slate-700">{formatNumber(item.followup_count)}</td>
+            <>
+              <div className="flex-1 overflow-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 z-20 bg-slate-100 shadow-[0_1px_0_0_#cbd5e1] ring-1 ring-slate-300">
+                    <tr>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Executive</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Leads</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Demo</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Proposal</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Convert</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Rejected</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Visits</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Calls</th>
+                      <th className="px-2 py-1.5 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300 text-center">Follow-up</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="bg-white">
+                    {filteredExecutives
+                      .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+                      .map((item, index) => (
+                        <tr key={item.executive_id || index} className="hover:bg-[#fff7fa]/70 even:bg-slate-50 transition-colors">
+                          <td className="px-2 py-1.5 text-[11px] font-bold text-slate-800 border border-slate-300 uppercase">{item.executive_name || "Unassigned"}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.total_leads)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.demo_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.proposal_sent_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.converted_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.not_interested_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.visit_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.call_count)}</td>
+                          <td className="px-2 py-1.5 text-[11px] font-mono text-slate-700 border border-slate-300 text-center">{formatNumber(item.followup_count)}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Footer */}
+              <div className="bg-slate-50 border-t border-slate-300 px-3 sm:px-4 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="text-[11px] text-slate-600">
+                    Showing{" "}
+                    <span className="font-bold text-slate-800">
+                      {(currentPage - 1) * pageSize + 1}
+                    </span>{" "}
+                    to{" "}
+                    <span className="font-bold text-slate-800">
+                      {Math.min(currentPage * pageSize, filteredExecutives.length)}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-bold text-slate-800">
+                      {filteredExecutives.length}
+                    </span>{" "}
+                    records
+                  </div>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value));
+                      setCurrentPage(1);
+                    }}
+                    className="text-[11px] border border-slate-300 rounded px-2 py-0.5 bg-white outline-none focus:border-[#A64D20] font-medium text-slate-700 cursor-pointer"
+                  >
+                    <option value={10}>10 per page</option>
+                    <option value={20}>20 per page</option>
+                    <option value={50}>50 per page</option>
+                    <option value={100}>100 per page</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={currentPage === 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    Prev
+                  </button>
+                  <span className="text-slate-700 text-[11px] font-bold px-2">
+                    Page {currentPage} of {Math.ceil(filteredExecutives.length / pageSize) || 1}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage * pageSize >= filteredExecutives.length}
+                    onClick={() => setCurrentPage((p) => p + 1)}
+                    className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </>
           )}
         </div>
       </div>

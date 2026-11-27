@@ -104,23 +104,6 @@ export default function CustomerDetails({
                 <p className="text-gray-900">{selectedProject?.CM_Phone_Number || '—'}</p>
               )}
             </div>
-
-            {/* Alternate Phone */}
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">Alternate Phone (Optional)</label>
-              {isEditing ? (
-                <input
-                  type="tel"
-                  name="CM_Alternate_Phone"
-                  value={editCustomer?.CM_Alternate_Phone || ''}
-                  onChange={handleCustomerChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="e.g. +44 20 7946 0958"
-                />
-              ) : (
-                <p className="text-gray-900">{selectedProject?.CM_Alternate_Phone || '—'}</p>
-              )}
-            </div>
           </div>
         </div>
 
@@ -193,41 +176,6 @@ export default function CustomerDetails({
                 )}
               </div>
             )}
-          </div>
-
-          {/* Tax IDs */}
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">GST Number (or equivalent)</label>
-              {isEditing ? (
-                <input
-                  type="text"
-                  name="CM_GST_Number"
-                  value={editCustomer?.CM_GST_Number || ''}
-                  onChange={handleCustomerChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="e.g. 27ABCDE1234F1Z5"
-                />
-              ) : (
-                <p className="text-gray-900 break-all">{selectedProject?.CM_GST_Number || '—'}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-600 mb-1">PAN / Tax ID</label>
-              {isEditing ? (
-                <input
-                  type="text"
-                  name="CM_PAN_Number"
-                  value={editCustomer?.CM_PAN_Number || ''}
-                  onChange={handleCustomerChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="e.g. ABCDE1234F"
-                />
-              ) : (
-                <p className="text-gray-900 break-all">{selectedProject?.CM_PAN_Number || '—'}</p>
-              )}
-            </div>
           </div>
         </div>
       </div>

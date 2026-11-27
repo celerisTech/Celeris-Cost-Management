@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import LoadingState from "@/app/components/LoadingState";
+import AlertModal from "@/app/components/AlertModal";
 import {
   Calendar, Plus, Search, Filter, IndianRupee,
   ChevronLeft, ChevronRight, X, Check, Eye, Trash2, Edit2,
@@ -24,7 +26,7 @@ export default function AMCPage() {
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [limit] = useState(15);
+  const [limit, setLimit] = useState(15);
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [search, setSearch] = useState("");
@@ -85,7 +87,7 @@ export default function AMCPage() {
 
   useEffect(() => {
     fetchAmcs();
-  }, [page, typeFilter, statusFilter, search, fromDate, toDate]);
+  }, [page, typeFilter, statusFilter, search, fromDate, toDate, limit]);
 
   useEffect(() => {
     fetchLeads();
@@ -140,17 +142,18 @@ export default function AMCPage() {
 
   const fetchLeads = async (searchQuery = "") => {
     try {
-      const url = searchQuery
-        ? `/api/sales-leads?limit=100&search=${encodeURIComponent(searchQuery)}`
-        : "/api/sales-leads?limit=10000";
+      const url = searchQuery ? `/api/sales-leads?limit=100&search=${encodeURIComponent(searchQuery)}` : "/api/sales-leads?limit=10000";
       const res = await fetch(url);
       const data = await res.json();
       if (res.ok) {
         if (searchQuery) {
-          setLeads(prev => {
-            const existingIds = new Set(prev.map(l => l.CM_Lead_ID));
-            const newLeads = (data.leads || []).filter(l => !existingIds.has(l.CM_Lead_ID));
-            return [...prev, ...newLeads];
+          setLeads((prev) => {
+            const existingIds = new Set(prev.map((l) => l.CM_Lead_ID));
+            const newLeads = (data.leads || []).filter((l) => !existingIds.has(l.CM_Lead_ID));
+            return [
+              ...prev,
+              ...newLeads
+            ];
           });
         } else {
           setLeads(data.leads || []);
@@ -189,7 +192,7 @@ export default function AMCPage() {
       CM_AMC_Type: amc.CM_AMC_Type || "Website"
     });
     setLeadSearchText(`${amc.CM_Client_Name} - ${amc.CM_Company_Name || "Individual"}`);
-    setProductSearchText(amc.CM_AMC_Type === "Product" ? (amc.CM_Domain_Link || "") : "");
+    setProductSearchText(amc.CM_AMC_Type === "Product" ? amc.CM_Domain_Link || "" : "");
     setIsModalOpen(true);
   };
 
@@ -212,7 +215,9 @@ export default function AMCPage() {
       }
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json"
+        },
         body: JSON.stringify(payload)
       });
       if (res.ok) {
@@ -240,7 +245,9 @@ export default function AMCPage() {
         try {
           const res = await fetch(`/api/sales-amc?_method=DELETE`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json"
+            },
             body: JSON.stringify({
               CM_AMC_ID: amcId,
               CM_Updated_By: user?.CM_Full_Name || "System"
@@ -260,7 +267,7 @@ export default function AMCPage() {
   };
 
   const resetFilters = () => {
-    setLeadFilter("");
+    setTypeFilter("");
     setStatusFilter("");
     setSearch("");
     setFromDate("");
@@ -269,127 +276,126 @@ export default function AMCPage() {
   };
 
   return (
-    <div className="h-[calc(100vh-16px)] flex flex-col justify-between overflow-hidden bg-white p-2 text-gray-800">
-
-      {/* Top Section */}
-      <div className="flex-shrink-0 space-y-3">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <Calendar className="h-6 w-6 text-blue-600" />
-              Annual Maintenance Contracts (AMC)
-            </h1>
-            <p className="text-sm text-gray-500 mt-0.5">Manage and track client domain and project renewals</p>
+    <div className="flex flex-col h-[100dvh] bg-white overflow-hidden text-slate-800">
+      {/* Ribbon / Top Toolbar */}
+      <div className="bg-white border-b border-slate-300 p-2 sm:p-2.5 shadow-2xs shrink-0 flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5">
+        {/* Title & Actions Row */}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 pl-1">
+            <div className="p-1.5 bg-blue-50 text-blue-600 rounded-sm border border-blue-100 shrink-0">
+              <Calendar className="h-4 w-4" />
+            </div>
+            <div>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 leading-tight">Annual Maintenance Contracts (AMC)</h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block">Manage and track client domain and project renewals</p>
+            </div>
           </div>
+
           <button
             onClick={openAddModal}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 transition-all shadow-md font-bold text-xs cursor-pointer"
+            className="flex items-center gap-1.5 h-7 px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-xs shadow-2xs transition-colors shrink-0"
+            title="Add New AMC Schedule"
           >
-            <Plus className="h-4 w-4" /> Add AMC Schedule
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add AMC Schedule</span>
           </button>
         </div>
 
-        {/* Stats Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 !-mt-1">
-          {[
-            { label: "Total AMCs", value: stats?.total_count || 0, isCurrency: false, icon: Calendar, color: "text-blue-600", bg: "bg-blue-50", border: "border-blue-500" },
-            { label: "Total Value", value: stats?.total_amount || 0, isCurrency: true, icon: IndianRupee, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-500" },
-            { label: "Collected Amount", value: stats?.paid_amount || 0, isCurrency: true, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-500" },
-            { label: "Pending Amount", value: stats?.pending_amount || 0, isCurrency: true, icon: Clock, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-500" },
-            { label: "Expiring (10 Days)", value: stats?.expiring_count || 0, isCurrency: false, icon: AlertCircle, color: "text-rose-600", bg: "bg-rose-50", border: "border-rose-500" },
-          ].map((s, i) => (
-            <div key={i} className={`px-2 py-1.5 rounded-sm text-gray-800 border-l-4 ${s.border} ${s.bg} shadow-sm transition-transform hover:scale-[1.02]`}>
-              <p className="text-[11px] font-bold text-gray-700 uppercase tracking-widest mb-0.5">{s.label}</p>
-              <div className="flex items-center justify-between">
-                <p className={`text-lg font-black ${s.color}`}>
-                  {s.isCurrency ? "₹" : ""}{Number(s.value).toLocaleString("en-IN")}
-                </p>
-                <s.icon className={`h-4 w-4 ${s.color} opacity-40`} />
-              </div>
-            </div>
-          ))}
-        </div>
+        {/* Filter Controls Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Search + AMC Type + Status pill */}
+          <div className="flex items-center bg-slate-50 px-2 py-1 rounded-xs border border-slate-300 shrink-0">
+            <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
+            <input
+              type="text"
+              placeholder="Search domain, client..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-24 sm:w-36 placeholder-slate-400"
+            />
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              value={typeFilter}
+              onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[110px] truncate"
+            >
+              <option value="">All AMC Types</option>
+              <option value="Website">Website</option>
+              <option value="Product">Product</option>
+            </select>
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[95px] truncate"
+            >
+              <option value="">All Statuses</option>
+              {AMC_STATUS_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+            </select>
+          </div>
 
-        {/* Filter Bar */}
-        <div className="bg-slate-50 p-2.5 rounded-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 w-full">
-          <div className="flex items-center gap-3 flex-wrap flex-1 w-full">
-
-            {/* Search */}
-            <div className="relative flex-1 min-w-[240px]">
-              <input
-                type="text"
-                placeholder="Search domain, client, or company..."
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="w-full pl-8 pr-3 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 focus:border-transparent transition-all outline-none text-xs h-8 bg-white"
-              />
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 h-3.5 w-3.5" />
-            </div>
-
-            {/* Filter by AMC Type */}
-            <div className="w-36 flex-shrink-0">
-              <select
-                value={typeFilter}
-                onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
-                className="w-full px-2 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-xs h-8 bg-white font-semibold text-gray-700"
-              >
-                <option value="">All AMC Types</option>
-                <option value="Website">Website</option>
-                <option value="Product">Product</option>
-              </select>
-            </div>
-
-            {/* Filter by Status */}
-            <div className="w-36 flex-shrink-0">
-              <select
-                value={statusFilter}
-                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                className="w-full px-2 py-1.5 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-xs h-8 bg-white font-semibold text-gray-700"
-              >
-                <option value="">All Statuses</option>
-                {AMC_STATUS_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-              </select>
-            </div>
-
-            {/* Date Filters */}
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              <span className="text-[10px] font-bold text-gray-500 uppercase">From</span>
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
-                className="px-2 py-1 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-xs h-8 bg-white"
-              />
-            </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              <span className="text-[10px] font-bold text-gray-500 uppercase">To</span>
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => { setToDate(e.target.value); setPage(1); }}
-                className="px-2 py-1 border border-gray-300 rounded-sm focus:ring focus:ring-blue-500 outline-none text-xs h-8 bg-white"
-              />
-            </div>
-
-            {(typeFilter || statusFilter || search || fromDate || toDate) && (
+          {/* Date Range Picker */}
+          <div className="flex items-center bg-slate-50 px-2 py-1 rounded-xs border border-slate-300 shrink-0 gap-1.5">
+            <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
+            />
+            <span className="text-slate-400 text-[11px] font-medium">to</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+              className="bg-transparent text-[11px] font-medium text-slate-700 outline-none h-5 cursor-pointer"
+            />
+            {(fromDate || toDate) && (
               <button
-                onClick={resetFilters}
-                className="flex items-center gap-1 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-sm text-xs font-bold transition-all h-8 cursor-pointer"
+                type="button"
+                onClick={() => { setFromDate(""); setToDate(""); setPage(1); }}
+                className="text-[10px] text-rose-600 font-bold hover:bg-rose-100 px-1 py-0.5 rounded transition-colors ml-0.5"
+                title="Clear date range"
               >
-                <RotateCcw className="h-3 w-3" /> Reset
+                CLEAR
               </button>
             )}
           </div>
+
+          {(typeFilter || statusFilter || search || fromDate || toDate) && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="h-7 px-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xs transition-colors"
+              title="Reset Filters"
+            >
+              Reset
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Main Table Content */}
-      <div className="flex-1 overflow-auto my-3 border border-slate-200 rounded-sm shadow-inner min-h-0 bg-slate-50/20">
-        {loading ? (
-          <div className="h-full flex flex-col justify-center items-center gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-            <p className="text-xs text-gray-500 font-medium">Loading AMC records...</p>
+      {/* KPI / Summary Ribbon Strip */}
+      <div className="flex items-center bg-white border-b border-slate-300 overflow-x-auto scrollbar-none shrink-0 px-2 py-1.5 gap-2">
+        {[
+          { label: "Total AMCs", value: stats?.total_count || 0, isCurrency: false, icon: Calendar, color: "text-[#A64D20] bg-blue-50 border-blue-200" },
+          { label: "Total Value", value: stats?.total_amount || 0, isCurrency: true, icon: IndianRupee, color: "text-indigo-700 bg-indigo-50 border-indigo-200" },
+          { label: "Collected", value: stats?.paid_amount || 0, isCurrency: true, icon: CheckCircle2, color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
+          { label: "Pending", value: stats?.pending_amount || 0, isCurrency: true, icon: Clock, color: "text-amber-700 bg-amber-50 border-amber-200" },
+          { label: "Expiring (10 Days)", value: stats?.expiring_count || 0, isCurrency: false, icon: AlertCircle, color: "text-rose-700 bg-rose-50 border-rose-200" },
+        ].map((s, i) => (
+          <div key={i} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xs border text-xs font-bold shrink-0 whitespace-nowrap ${s.color}`}>
+            <s.icon className="h-3.5 w-3.5 shrink-0" />
+            <span className="font-semibold text-slate-600">{s.label}:</span>
+            <span>{s.isCurrency ? "₹" : ""}{Number(s.value).toLocaleString("en-IN")}</span>
           </div>
+        ))}
+      </div>
+
+      {/* Main Table Content */}
+      <div className="flex-1 overflow-auto bg-white border border-slate-300 shadow-2xs rounded-xs min-h-0">
+        {loading ? (
+          <LoadingState fullscreen={false} message="Loading AMC records..." />
         ) : amcs.length === 0 ? (
           <div className="h-full flex flex-col justify-center items-center gap-2.5 p-8 text-center">
             <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
@@ -399,17 +405,17 @@ export default function AMCPage() {
             <p className="text-xs text-gray-500 max-w-sm">No AMC schedules match your filters. Create a new AMC record to get started.</p>
           </div>
         ) : (
-          <table className="w-full min-w-[1000px] text-left border-collapse table-fixed">
+          <table className="w-full min-w-[1000px] text-left border-collapse table-fixed p-1">
             <thead className="sticky top-0 z-10 shadow-sm">
-              <tr className="bg-[#eef2ff] text-blue-700">
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-12 text-center border border-slate-200 text-blue-700">#</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-48 border border-slate-200 text-blue-700">Client / Lead</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-52 border border-slate-200 text-blue-700">Type & Target</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-28 border border-slate-200 text-blue-700">Start Date</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-28 border border-slate-200 text-blue-700">Expiry Date</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-32 border border-slate-200 text-blue-700 text-right">AMC Amount</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-blue-700 text-center">Status</th>
-                <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-blue-700 text-center">Actions</th>
+              <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-12 text-center border border-slate-200 text-[#A64D20]">#</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-48 border border-slate-200 text-[#A64D20]">Client / Lead</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-52 border border-slate-200 text-[#A64D20]">Type & Target</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-28 border border-slate-200 text-[#A64D20]">Start Date</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-28 border border-slate-200 text-[#A64D20]">Expiry Date</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-32 border border-slate-200 text-[#A64D20] text-right">AMC Amount</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-[#A64D20] text-center">Status</th>
+                <th className="px-2 py-2 text-[12px] font-bold uppercase w-24 border border-slate-200 text-[#A64D20] text-center">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -501,30 +507,48 @@ export default function AMCPage() {
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex-shrink-0 bg-slate-50 border-t border-slate-200 p-2.5 rounded-sm flex items-center justify-between">
-        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">
-          Showing {amcs.length > 0 ? (page - 1) * limit + 1 : 0} - {Math.min(page * limit, total)} of {total} Records
-        </span>
-        <div className="flex gap-1">
-          <button
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-            className="w-7 h-7 rounded-sm flex items-center justify-center border border-gray-300 hover:bg-white transition-colors disabled:opacity-40 cursor-pointer bg-white"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <span className="px-3 h-7 flex items-center justify-center text-xs font-bold border border-gray-300 rounded-sm bg-white">
-            {page}
-          </span>
-          <button
-            disabled={page * limit >= total}
-            onClick={() => setPage(page + 1)}
-            className="w-7 h-7 rounded-sm flex items-center justify-center border border-gray-300 hover:bg-white transition-colors disabled:opacity-40 cursor-pointer bg-white"
-          >
-            <ChevronRight size={14} />
-          </button>
+      {total > 0 && (
+        <div className="flex-shrink-0 bg-slate-50 border-t border-slate-300 px-3 sm:px-4 py-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-center sm:text-left flex-wrap">
+            <div className="text-[11px] text-slate-600">
+              Showing <span className="font-bold text-slate-800">{amcs.length > 0 ? (page - 1) * limit + 1 : 0}</span> to <span className="font-bold text-slate-800">{Math.min(page * limit, total)}</span> of <span className="font-bold text-slate-800">{total}</span> records
+            </div>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="text-[11px] border border-slate-300 rounded px-2 py-0.5 bg-white outline-none focus:border-blue-500 font-medium text-slate-700 cursor-pointer"
+            >
+              <option value={10}>10 per page</option>
+              <option value={15}>15 per page</option>
+              <option value={20}>20 per page</option>
+              <option value={50}>50 per page</option>
+              <option value={100}>100 per page</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              disabled={page === 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Prev
+            </button>
+            <span className="text-slate-700 text-[11px] font-bold px-2">
+              Page {page} of {Math.ceil(total / limit) || 1}
+            </span>
+            <button
+              disabled={page * limit >= total}
+              onClick={() => setPage((p) => p + 1)}
+              className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Next
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Manual Entry Form Modal */}
       {isModalOpen && (
@@ -775,43 +799,20 @@ export default function AMCPage() {
       )}
 
       {/* Confirmation Modal */}
-      {confirmConfig.show && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm transition-opacity">
-          <div className="relative w-full max-w-md bg-white rounded-sm shadow-2xl border border-slate-200 overflow-hidden transform transition-all scale-100">
-            <div className={`h-1.5 w-full ${confirmConfig.type === 'danger' ? 'bg-red-600' : 'bg-amber-500'}`} />
-            <div className="p-6">
-              <div className="flex items-start gap-4">
-                <div className={`flex-shrink-0 w-10 h-10 rounded-sm flex items-center justify-center shadow-inner ${confirmConfig.type === 'danger' ? 'bg-rose-100 text-rose-600' : 'bg-amber-100 text-amber-600'}`}>
-                  <ShieldAlert size={22} />
-                </div>
-                <div className="flex-1 min-w-0 pt-0.5">
-                  <h3 className="text-sm font-bold text-slate-900 leading-snug">{confirmConfig.title}</h3>
-                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{confirmConfig.message}</p>
-                </div>
-                <button onClick={closeConfirm} className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-sm transition-colors cursor-pointer">
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-                <button type="button" onClick={closeConfirm} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-sm text-xs font-semibold transition-all cursor-pointer">
-                  {confirmConfig.cancelText || "Cancel"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const action = confirmConfig.onConfirm;
-                    closeConfirm();
-                    if (action) action();
-                  }}
-                  className={`px-5 py-2 rounded-sm text-xs font-bold shadow-md transition-all active:scale-95 text-white cursor-pointer ${confirmConfig.type === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-amber-500 hover:bg-amber-600'}`}
-                >
-                  {confirmConfig.confirmText || "Confirm"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <AlertModal
+        show={confirmConfig.show}
+        type={confirmConfig.type}
+        title={confirmConfig.title}
+        message={confirmConfig.message}
+        confirmText={confirmConfig.confirmText || "Confirm"}
+        cancelText={confirmConfig.cancelText || "Cancel"}
+        onClose={closeConfirm}
+        onConfirm={() => {
+          const action = confirmConfig.onConfirm;
+          closeConfirm();
+          if (action) action();
+        }}
+      />
     </div>
   );
 }

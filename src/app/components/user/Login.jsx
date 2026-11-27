@@ -181,79 +181,92 @@ const Login = () => {
   };
 
   return (
-    <div className="w-full max-w-md space-y-6">
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="w-full">
+      <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-4">
-          {/* Mobile Number */}
-          <div className="relative">
-            <TabletSmartphone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-yellow-500" />
+          {/* Mobile Number / Username */}
+          <div className="flex items-stretch shadow-sm">
+            <div className="relative bg-[#f2c94c] text-slate-900 text-xs sm:text-sm font-medium px-3 py-2.5 w-28 sm:w-32 shrink-0 flex items-center">
+              <span>Mobile No:</span>
+              <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+            </div>
             <input
               type="text"
-              placeholder="Mobile Number"
+              placeholder="Enter mobile number"
               value={formData.mobileNumber}
               onChange={(e) => handleInputChange('mobileNumber', e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-yellow-200 rounded-lg text-white placeholder-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all duration-200"
+              className="w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
               required
             />
           </div>
 
           {/* Password */}
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-yellow-500" />
+          <div className="flex items-stretch shadow-sm relative">
+            <div className="relative bg-[#f2c94c] text-slate-900 text-xs sm:text-sm font-medium px-3 py-2.5 w-28 sm:w-32 shrink-0 flex items-center">
+              <span>Password:</span>
+              <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
+            </div>
             <input
               type={showPassword ? 'text' : 'password'}
-              placeholder="Password"
+              placeholder="Enter password"
               value={formData.password}
               onChange={(e) => handleInputChange('password', e.target.value)}
-              className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-yellow-200 rounded-lg text-white placeholder-gray-200 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent transition-all duration-200"
+              className="w-full pl-3.5 pr-9 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"
               required
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-yellow-500 hover:text-yellow-600 transition-colors duration-200"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 transition-colors p-1 cursor-pointer"
               aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCurrentScreen('forgot')}
-          className="text-m text-white/80 hover:text-white transition-colors duration-200 hover:underline"
-        >
-          Forgot your password?
-        </button>
+        {/* Remember me / Forgot Password + Login Button Row */}
+        <div className="flex items-start justify-between pt-2 gap-4">
+          <div className="flex flex-col gap-1.5 text-xs text-white/90">
+            {/* <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="w-3.5 h-3.5 accent-[#006699] rounded-none cursor-pointer"
+              />
+              <span>Remember me</span>
+            </label> */}
+            <button
+              type="button"
+              onClick={() => setCurrentScreen('forgot')}
+              className="text-left text-white/85 hover:text-white hover:underline transition-colors cursor-pointer"
+            >
+              Forgot Password
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentScreen('signup')}
+              className="text-left text-[#f2c94c] hover:underline transition-colors cursor-pointer font-medium"
+            >
+              Create Account (Sign Up)
+            </button>
+          </div>
 
-        {/* Submit */}
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="w-full py-3 px-4 bg-white text-purple-600 font-medium rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-white/50 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="animate-spin h-5 w-5 mr-2" />
-              Signing in...
-            </>
-          ) : (
-            'Sign In'
-          )}
-        </button>
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="px-7 py-2 bg-[#006699] hover:bg-[#005580] text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center shadow-md cursor-pointer shrink-0"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="animate-spin h-4 w-4 mr-2" />
+                Signing in...
+              </>
+            ) : (
+              'Login'
+            )}
+          </button>
+        </div>
       </form>
-
-      <p className="text-center text-gray-200">
-        Don't have an account?{' '}
-        <button
-          onClick={() => setCurrentScreen('signup')}
-          className="text-white font-medium hover:text-green-300 transition-all duration-200"
-          type="button"
-        >
-          Sign up
-        </button>
-      </p>
     </div>
   );
 };

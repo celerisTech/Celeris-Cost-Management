@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useDeferredValue } from "react";
 import Navbar from "../../components/Navbar";
 import { motion } from "framer-motion";
 import {
@@ -32,10 +32,6 @@ import ReactDatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { useAuthStore } from "../../store/useAuthScreenStore";
 import { useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { CloudDownload } from "lucide-react";
 
 
@@ -46,6 +42,7 @@ export default function DayWiseAttendanceReport() {
     const [loading, setLoading] = useState(false);
     const [reportData, setReportData] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const deferredSearchTerm = useDeferredValue(searchTerm);
     const [statusFilter, setStatusFilter] = useState("All");
     const [typeFilter, setTypeFilter] = useState("All");
     const [showMenu, setShowMenu] = useState(false);
@@ -69,7 +66,7 @@ export default function DayWiseAttendanceReport() {
     useEffect(() => {
         const fetchProjects = async () => {
             try {
-                const res = await fetch("/api/projects");
+                const res = await fetch("/api/projects?type=simple");
                 if (res.ok) {
                     const data = await res.json();
                     setProjects(Array.isArray(data) ? data : []);
@@ -122,204 +119,226 @@ export default function DayWiseAttendanceReport() {
     useEffect(() => {
         fetchReport(selectedDate, reportType);
     }, [selectedDate, reportType]);
-    const exportToExcel = () => {
+    const exportToExcel = async () => {
         if (!filteredEmployees.length) return;
+        setIsExporting(true);
 
-        let worksheetData;
-        if (reportType === 'day') {
-            worksheetData = filteredEmployees.map((emp, index) => ({
-                "S.No": index + 1,
-                "Employee Name": emp.fullName,
-                "Employee Code": emp.laborCode,
-                "Project": emp.projectName || "-",
-                "Type": emp.type,
-                "Status": emp.status,
-                "In Time": emp.inTime || "-",
-                "Out Time": emp.outTime || "-",
-                "Total Hours": emp.totalHours || "-",
-                "Remarks": emp.remarks || "-"
-            }));
-        } else if (reportType === 'week') {
-            worksheetData = filteredEmployees.map((emp, index) => ({
-                "S.No": index + 1,
-                "Employee Name": emp.fullName,
-                "Employee Code": emp.laborCode,
-                "Type": emp.type,
-                "Present Days": emp.weekSummary?.present || 0,
-                "Absent Days": emp.weekSummary?.absent || 0,
-                "Holiday": emp.weekSummary?.holiday || 0,
-                "On-Duty": emp.weekSummary?.onDuty || 0,
-                "Half-Day": emp.weekSummary?.halfDay || 0,
-                "Week-Off": emp.weekSummary?.weekOff || 0,
-                "Total Hours": emp.weekSummary?.totalHours || 0
-            }));
-        } else {
-            worksheetData = filteredEmployees.map((emp, index) => ({
-                "S.No": index + 1,
-                "Employee Name": emp.fullName,
-                "Employee Code": emp.laborCode,
-                "Type": emp.type,
-                "Present Days": emp.monthSummary?.presentDays || 0,
-                "Absent Days": emp.monthSummary?.absentDays || 0,
-                "Holiday": emp.monthSummary?.holidayDays || 0,
-                "On-Duty": emp.monthSummary?.onDutyDays || 0,
-                "Half-Day": emp.monthSummary?.halfDays || 0,
-                "Week-Off": emp.monthSummary?.weekOffDays || 0,
-                "Total Hours": emp.monthSummary?.totalHours || 0,
-            }));
+        try {
+            const XLSX = await import("xlsx");
+            const { saveAs } = await import("file-saver");
+
+            let worksheetData;
+            if (reportType === 'day') {
+                worksheetData = filteredEmployees.map((emp, index) => ({
+                    "S.No": index + 1,
+                    "Employee Name": emp.fullName || "-",
+                    "Employee Code": emp.laborCode || "-",
+                    "Project": emp.projectName || "-",
+                    "Type": emp.type,
+                    "Status": emp.status,
+                    "In Time": emp.inTime || "-",
+                    "Out Time": emp.outTime || "-",
+                    "Total Hours": emp.totalHours || "-",
+                    "Remarks": emp.remarks || "-"
+                }));
+            } else if (reportType === 'week') {
+                worksheetData = filteredEmployees.map((emp, index) => ({
+                    "S.No": index + 1,
+                    "Employee Name": emp.fullName || "-",
+                    "Employee Code": emp.laborCode || "-",
+                    "Type": emp.type,
+                    "Present Days": emp.weekSummary?.present || 0,
+                    "Absent Days": emp.weekSummary?.absent || 0,
+                    "Holiday": emp.weekSummary?.holiday || 0,
+                    "On-Duty": emp.weekSummary?.onDuty || 0,
+                    "Half-Day": emp.weekSummary?.halfDay || 0,
+                    "Week-Off": emp.weekSummary?.weekOff || 0,
+                    "Total Hours": emp.weekSummary?.totalHours || 0
+                }));
+            } else {
+                worksheetData = filteredEmployees.map((emp, index) => ({
+                    "S.No": index + 1,
+                    "Employee Name": emp.fullName || "-",
+                    "Employee Code": emp.laborCode || "-",
+                    "Type": emp.type,
+                    "Present Days": emp.monthSummary?.presentDays || 0,
+                    "Absent Days": emp.monthSummary?.absentDays || 0,
+                    "Holiday": emp.monthSummary?.holidayDays || 0,
+                    "On-Duty": emp.monthSummary?.onDutyDays || 0,
+                    "Half-Day": emp.monthSummary?.halfDays || 0,
+                    "Week-Off": emp.monthSummary?.weekOffDays || 0,
+                    "Total Hours": emp.monthSummary?.totalHours || 0,
+                }));
+            }
+
+            const worksheet = XLSX.utils.json_to_sheet(worksheetData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance");
+
+            const excelBuffer = XLSX.write(workbook, {
+                bookType: "xlsx",
+                type: "array",
+            });
+
+            const file = new Blob([excelBuffer], {
+                type: "application/octet-stream",
+            });
+
+            const fileName = reportType === 'day'
+                ? `Attendance_${format(selectedDate, "dd-MM-yyyy")}.xlsx`
+                : reportType === 'week'
+                    ? `Attendance_Week_${format(selectedDate, "dd-MM-yyyy")}.xlsx`
+                    : `Attendance_${format(selectedDate, "MMM-yyyy")}.xlsx`;
+
+            saveAs(file, fileName);
+        } catch (err) {
+            console.error("Error exporting to Excel:", err);
+        } finally {
+            setIsExporting(false);
         }
-
-        const worksheet = XLSX.utils.json_to_sheet(worksheetData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance");
-
-        const excelBuffer = XLSX.write(workbook, {
-            bookType: "xlsx",
-            type: "array",
-        });
-
-        const file = new Blob([excelBuffer], {
-            type: "application/octet-stream",
-        });
-
-        const fileName = reportType === 'day'
-            ? `Attendance_${format(selectedDate, "dd-MM-yyyy")}.xlsx`
-            : reportType === 'week'
-                ? `Attendance_Week_${format(selectedDate, "dd-MM-yyyy")}.xlsx`
-                : `Attendance_${format(selectedDate, "MMM-yyyy")}.xlsx`;
-
-        saveAs(file, fileName);
     };
-    const exportToPDF = () => {
+
+    const exportToPDF = async () => {
         if (!filteredEmployees.length) return;
+        setIsExporting(true);
 
-        const doc = new jsPDF("l", "mm", "a4");
+        try {
+            const { default: jsPDF } = await import("jspdf");
+            const autoTableModule = await import("jspdf-autotable");
+            const autoTable = autoTableModule.default || autoTableModule;
 
-        let title = "";
-        let tableColumn = [];
-        let tableRows = [];
+            const doc = new jsPDF("l", "mm", "a4");
 
-        if (reportType === "day") {
-            title = `Day Wise Attendance Report - ${format(selectedDate, "dd MMM yyyy")}`;
+            let title = "";
+            let tableColumn = [];
+            let tableRows = [];
 
-            tableColumn = [
-                "S.No",
-                "Employee Name",
-                "Code",
-                "Project",
-                "Type",
-                "Status",
-                "In Time",
-                "Out Time",
-                "Total Hours",
-                "Remarks"
-            ];
+            if (reportType === "day") {
+                title = `Day Wise Attendance Report - ${format(selectedDate, "dd MMM yyyy")}`;
 
-            tableRows = filteredEmployees.map((emp, index) => [
-                index + 1,
-                emp.fullName,
-                emp.laborCode,
-                emp.projectName || "-",
-                emp.type,
-                emp.status,
-                emp.inTime || "-",
-                emp.outTime || "-",
-                emp.totalHours || "-",
-                emp.remarks || "-"
-            ]);
+                tableColumn = [
+                    "S.No",
+                    "Employee Name",
+                    "Code",
+                    "Project",
+                    "Type",
+                    "Status",
+                    "In Time",
+                    "Out Time",
+                    "Total Hours",
+                    "Remarks"
+                ];
 
-        } else if (reportType === "week") {
-            title = `Weekly Attendance Report - ${format(selectedDate, "dd MMM yyyy")}`;
+                tableRows = filteredEmployees.map((emp, index) => [
+                    index + 1,
+                    emp.fullName || "-",
+                    emp.laborCode || "-",
+                    emp.projectName || "-",
+                    emp.type,
+                    emp.status,
+                    emp.inTime || "-",
+                    emp.outTime || "-",
+                    emp.totalHours || "-",
+                    emp.remarks || "-"
+                ]);
 
-            tableColumn = [
-                "S.No",
-                "Employee Name",
-                "Code",
-                "Type",
-                "Present Days",
-                "Absent Days",
-                "Holiday",
-                "On-Duty",
-                "Half-Day",
-                "Week-Off",
-                "Total Hours"
-            ];
+            } else if (reportType === "week") {
+                title = `Weekly Attendance Report - ${format(selectedDate, "dd MMM yyyy")}`;
 
-            tableRows = filteredEmployees.map((emp, index) => [
-                index + 1,
-                emp.fullName,
-                emp.laborCode,
-                emp.type,
-                emp.weekSummary?.present || 0,
-                emp.weekSummary?.absent || 0,
-                emp.weekSummary?.holiday || 0,
-                emp.weekSummary?.onDuty || 0,
-                emp.weekSummary?.halfDay || 0,
-                emp.weekSummary?.weekOff || 0,
-                emp.weekSummary?.totalHours || 0
-            ]);
+                tableColumn = [
+                    "S.No",
+                    "Employee Name",
+                    "Code",
+                    "Type",
+                    "Present Days",
+                    "Absent Days",
+                    "Holiday",
+                    "On-Duty",
+                    "Half-Day",
+                    "Week-Off",
+                    "Total Hours"
+                ];
 
-        } else {
-            title = `Monthly Attendance Report - ${format(selectedDate, "MMM yyyy")}`;
+                tableRows = filteredEmployees.map((emp, index) => [
+                    index + 1,
+                    emp.fullName || "-",
+                    emp.laborCode || "-",
+                    emp.type,
+                    emp.weekSummary?.present || 0,
+                    emp.weekSummary?.absent || 0,
+                    emp.weekSummary?.holiday || 0,
+                    emp.weekSummary?.onDuty || 0,
+                    emp.weekSummary?.halfDay || 0,
+                    emp.weekSummary?.weekOff || 0,
+                    emp.weekSummary?.totalHours || 0
+                ]);
 
-            tableColumn = [
-                "S.No",
-                "Employee Name",
-                "Code",
-                "Type",
-                "Present Days",
-                "Absent Days",
-                "Holiday",
-                "On-Duty",
-                "Half-Day",
-                "Week-Off",
-                "Total Hours"
-            ];
+            } else {
+                title = `Monthly Attendance Report - ${format(selectedDate, "MMM yyyy")}`;
 
-            tableRows = filteredEmployees.map((emp, index) => [
-                index + 1,
-                emp.fullName,
-                emp.laborCode,
-                emp.type,
-                emp.monthSummary?.presentDays || 0,
-                emp.monthSummary?.absentDays || 0,
-                emp.monthSummary?.holidayDays || 0,
-                emp.monthSummary?.onDutyDays || 0,
-                emp.monthSummary?.halfDays || 0,
-                emp.monthSummary?.weekOffDays || 0,
-                emp.monthSummary?.totalHours || 0
-            ]);
+                tableColumn = [
+                    "S.No",
+                    "Employee Name",
+                    "Code",
+                    "Type",
+                    "Present Days",
+                    "Absent Days",
+                    "Holiday",
+                    "On-Duty",
+                    "Half-Day",
+                    "Week-Off",
+                    "Total Hours"
+                ];
+
+                tableRows = filteredEmployees.map((emp, index) => [
+                    index + 1,
+                    emp.fullName || "-",
+                    emp.laborCode || "-",
+                    emp.type,
+                    emp.monthSummary?.presentDays || 0,
+                    emp.monthSummary?.absentDays || 0,
+                    emp.monthSummary?.holidayDays || 0,
+                    emp.monthSummary?.onDutyDays || 0,
+                    emp.monthSummary?.halfDays || 0,
+                    emp.monthSummary?.weekOffDays || 0,
+                    emp.monthSummary?.totalHours || 0
+                ]);
+            }
+
+            doc.setFontSize(14);
+            doc.text(title, 14, 15);
+
+            autoTable(doc, {
+                head: [tableColumn],
+                body: tableRows,
+                startY: 22,
+                styles: {
+                    fontSize: 9,
+                    cellPadding: 3,
+                },
+                headStyles: {
+                    fillColor: [37, 99, 235],
+                    textColor: 255,
+                },
+                alternateRowStyles: {
+                    fillColor: [245, 247, 250],
+                },
+                theme: "striped",
+            });
+
+            const fileName =
+                reportType === "day"
+                    ? `Attendance_${format(selectedDate, "dd-MM-yyyy")}.pdf`
+                    : reportType === "week"
+                        ? `Attendance_Week_${format(selectedDate, "dd-MM-yyyy")}.pdf`
+                        : `Attendance_${format(selectedDate, "MMM-yyyy")}.pdf`;
+
+            doc.save(fileName);
+        } catch (err) {
+            console.error("Error exporting to PDF:", err);
+        } finally {
+            setIsExporting(false);
         }
-
-        doc.setFontSize(14);
-        doc.text(title, 14, 15);
-
-        autoTable(doc, {
-            head: [tableColumn],
-            body: tableRows,
-            startY: 22,
-            styles: {
-                fontSize: 9,
-                cellPadding: 3,
-            },
-            headStyles: {
-                fillColor: [37, 99, 235],
-                textColor: 255,
-            },
-            alternateRowStyles: {
-                fillColor: [245, 247, 250],
-            },
-            theme: "striped",
-        });
-
-        const fileName =
-            reportType === "day"
-                ? `Attendance_${format(selectedDate, "dd-MM-yyyy")}.pdf`
-                : reportType === "week"
-                    ? `Attendance_Week_${format(selectedDate, "dd-MM-yyyy")}.pdf`
-                    : `Attendance_${format(selectedDate, "MMM-yyyy")}.pdf`;
-
-        doc.save(fileName);
     };
 
 
@@ -383,15 +402,16 @@ export default function DayWiseAttendanceReport() {
     const filteredEmployees = React.useMemo(() => {
         if (!reportData?.details) return [];
 
-        const searchString = searchTerm.toLowerCase();
+        const searchString = (deferredSearchTerm || "").toLowerCase().trim();
         const filtered = reportData.details.filter(emp => {
             // Role restriction for Engineer
             if (user?.CM_Role_ID === "ROL000003" && emp.type === "Office") return false;
 
             const matchesSearch =
-                emp.fullName.toLowerCase().includes(searchString) ||
-                emp.laborCode.toLowerCase().includes(searchString) ||
-                emp.laborTypeId.toLowerCase().includes(searchString);
+                !searchString ||
+                Boolean(emp.fullName?.toLowerCase().includes(searchString)) ||
+                Boolean(emp.laborCode?.toLowerCase().includes(searchString)) ||
+                Boolean(emp.laborTypeId?.toLowerCase().includes(searchString));
 
             // For day view, filter by status
             let matchesStatus = true;
@@ -436,9 +456,9 @@ export default function DayWiseAttendanceReport() {
             const orderA = typeOrder[a.type] || 99;
             const orderB = typeOrder[b.type] || 99;
             if (orderA !== orderB) return orderA - orderB;
-            return a.fullName.localeCompare(b.fullName);
+            return (a.fullName || "").localeCompare(b.fullName || "");
         });
-    }, [reportData, searchTerm, statusFilter, typeFilter, reportType, projectFilter, user]);
+    }, [reportData, deferredSearchTerm, statusFilter, typeFilter, reportType, projectFilter, user]);
 
     // Calculate summary based on current role and type filter (ignore search and status for stats)
     const stats = React.useMemo(() => {
@@ -807,8 +827,8 @@ export default function DayWiseAttendanceReport() {
                             {reportType === 'day' ? (
                                 // Day View Table
                                 <table className="w-full text-left border-collapse border border-gray-200">
-                                    <thead>
-                                        <tr className="bg-gray-50/80 text-blue-800 text-xs uppercase tracking-wider font-semibold border-b border-gray-200">
+                                    <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                                        <tr className="bg-white text-[#A64D20]">
                                             <th className="px-6 py-4 border-r border-gray-200">Employee</th>
                                             <th className="px-6 py-4 border-r border-gray-200">Type</th>
                                             <th className="px-6 py-4 border-r border-gray-200">Status</th>
@@ -902,8 +922,8 @@ export default function DayWiseAttendanceReport() {
                             ) : reportType === 'week' ? (
                                 // Week View Table
                                 <table className="w-full text-left border-collapse text-sm border border-gray-200">
-                                    <thead>
-                                        <tr className="bg-gray-50/80 text-blue-800 text-xs uppercase tracking-wider font-semibold">
+                                    <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                                        <tr className="bg-white text-[#A64D20]">
                                             <th className="px-4 py-3 sticky left-0 bg-gray-50/80 z-10 border border-gray-200">Employee</th>
                                             <th className="px-4 py-3 border border-gray-200">Type</th>
                                             {weekDates.map((date, idx) => (
@@ -967,8 +987,8 @@ export default function DayWiseAttendanceReport() {
                             ) : (
                                 // Month View Table
                                 <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="bg-gray-50/80 text-blue-800 text-xs uppercase tracking-wider font-semibold">
+                                    <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                                        <tr className="bg-white text-[#A64D20]">
                                             <th className="px-4 py-4 w-10 border border-gray-200"></th>
                                             <th className="px-6 py-4 border border-gray-200">Employee</th>
                                             <th className="px-6 py-4 border border-gray-200">Type</th>
@@ -1090,8 +1110,8 @@ export default function DayWiseAttendanceReport() {
 
                                                                         <div className="overflow-x-auto excel-scroll custom-scrollbar">
                                                                             <table className="min-w-full border-collapse">
-                                                                                <thead>
-                                                                                    <tr>
+                                                                                <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                                                                                    <tr className="bg-white text-[#A64D20]">
                                                                                         {emp.dailyData?.map((day, idx) => {
                                                                                             const d = new Date(day.date);
                                                                                             const isWeekend = d.getDay() === 0; // Sunday
@@ -1178,7 +1198,7 @@ export default function DayWiseAttendanceReport() {
                         <div className="p-6 border-b border-gray-100 flex items-center justify-between">
                             <div>
                                 <h3 className="text-xl font-bold text-gray-900">Edit Attendance</h3>
-                                <p className="text-sm text-gray-500">{editData?.fullName} ({editData?.laborCode}) {editData?.projectName ? ` - ${editData.projectName}` : ""}</p>
+                                <p className="text-sm text-gray-500">{editData?.fullName} {editData?.laborCode ? `(${editData.laborCode})` : ""} {editData?.projectName ? ` - ${editData.projectName}` : ""}</p>
                             </div>
                             <button
                                 onClick={() => setIsEditModalOpen(false)}

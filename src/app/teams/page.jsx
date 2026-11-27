@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Edit, UserPlus, X, Bell, Upload, Search, Filter, Mail, Phone, Send, CheckSquare, Square, Key, Calendar, GraduationCap, Briefcase, VenusMars, CreditCard, MapPin, Camera } from "lucide-react";
+import { Edit, UserPlus, X, Bell, Upload, Search, Filter, Mail, Phone, Send, CheckSquare, Square, Key, Calendar, GraduationCap, Briefcase, VenusMars, CreditCard, MapPin, Camera, Users, CheckCircle2, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "../store/useAuthScreenStore";
 import Navbar from '../components/Navbar'
@@ -69,7 +69,13 @@ export default function TeamsPage() {
   const [showNotificationPanel, setShowNotificationPanel] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [isSending, setIsSending] = useState(false);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState(null);
   const [notificationSearch, setNotificationSearch] = useState("");
@@ -333,84 +339,120 @@ export default function TeamsPage() {
     return (a.CM_Full_Name || "").localeCompare(b.CM_Full_Name || "");
   });
 
+  const totalPages = Math.ceil(sortedMembers.length / pageSize) || 1;
+  const paginatedMembers = sortedMembers.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
   // Calculate statistics
   const totalUsers = members.length;
   const activeUsers = members.filter(m => m.CM_Is_Active === "Active").length;
   const inactiveUsers = totalUsers - activeUsers;
 
   return (
-    <div className="flex h-screen bg-white">
+    <div
+      className="flex h-screen text-[#0f2847]"
+      style={{
+        background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+      }}
+    >
       <Navbar />
-      <div className="flex-1 overflow-y-auto p-4 h-screen bg-white p-4 md:p-6">
-        <div className="mx-auto">
-          {/* Header Section */}
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-            <div>
-              <h1 className="text-2xl md:text-2xl font-bold text-gray-800">Teams & Members</h1>
+      <div className="flex-1 overflow-hidden h-[100dvh] flex flex-col">
+        {/* Sticky Top Header (matching Product Reports) */}
+        <header
+          className="sticky top-0 z-20 border-b border-slate-200/70 shadow-xs shrink-0"
+          style={{
+            background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+          }}
+        >
+          <div className="px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-[#A64D20] rounded-full text-white shadow-sm shrink-0">
+                <Users className="h-4 w-4 sm:h-5 sm:w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-lg font-bold text-[#0f2847] tracking-tight truncate">
+                  Teams &amp; Members
+                </h1>
+                <p className="text-[11px] text-slate-500 truncate">
+                  Manage team roles, member status &amp; broadcasts
+                </p>
+              </div>
             </div>
-            <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               {allowedRoles.includes(user?.CM_Role_ID) && (
-                <div className="flex gap-3">
+                <>
                   <button
                     onClick={() => router.push("/newuser")}
-                    className="flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg shadow-md transition-all duration-200 transform hover:-translate-y-0.5"
+                    className="flex items-center justify-center bg-[#A64D20] hover:bg-[#8d3f19] text-white px-3.5 py-2 rounded-xs text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                   >
-                    <UserPlus size={18} className="mr-2" />
+                    <UserPlus size={15} className="mr-1.5" />
                     Add User
                   </button>
 
                   <button
                     onClick={() => router.push("/newrole")}
-                    className="flex items-center justify-center bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg shadow-md transition-all duration-200 transform hover:-translate-y-0.5"
+                    className="flex items-center justify-center bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xs text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                   >
-                    <Key size={18} className="mr-2" />
+                    <Key size={15} className="mr-1.5" />
                     Add Role
                   </button>
-                </div>
+                </>
               )}
               <button
                 onClick={() => setShowNotificationPanel(!showNotificationPanel)}
-                className={`flex items-center justify-center px-4 py-2 rounded-lg shadow-md transition-all duration-200 transform hover:-translate-y-0.5 ${showNotificationPanel
-                  ? "bg-gray-700 text-white"
-                  : "bg-gradient-to-r from-green-600 to-emerald-600 text-white hover:from-green-700 hover:to-emerald-700"
-                  }`}
+                className={`flex items-center justify-center px-3.5 py-2 rounded-xs text-xs font-bold shadow-2xs transition-colors cursor-pointer ${
+                  showNotificationPanel
+                    ? "bg-slate-700 text-white"
+                    : "bg-emerald-600 hover:bg-emerald-700 text-white"
+                }`}
               >
-                <Bell size={18} className="mr-2" />
+                <Bell size={15} className="mr-1.5" />
                 {showNotificationPanel ? "Close Panel" : "Create Notification"}
               </button>
             </div>
           </div>
+        </header>
 
-          {/* Stats Overview */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-2">
-            <div className="bg-white rounded-xl shadow-md p-2 border-l-4 border-blue-500">
-              <div className="flex justify-between items-center">
-                <h3 className="text-gray-600 font-medium">Total Users</h3>
-                <div className="bg-blue-100 p-2 rounded-full">
-                  <span className="text-blue-600 font-bold">{totalUsers}</span>
+        <main className="flex-1 min-h-0 p-1 flex flex-col gap-3 w-full overflow-hidden">
+          {/* KPI Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 shrink-0">
+            <div className="bg-white p-2.5 sm:p-3 rounded-xs border border-slate-200 shadow-2xs hover:shadow-sm transition-shadow flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">
+                  Total Users
+                </p>
+                <div className="p-1 bg-indigo-50 text-indigo-600 rounded-md shrink-0">
+                  <Users className="h-3.5 w-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold text-gray-800">{totalUsers}</p>
+              <p className="text-lg sm:text-xl font-black text-indigo-700 mt-1">{totalUsers}</p>
             </div>
 
-            <div className="bg-white rounded-xl shadow-md p-2 border-l-4 border-green-500">
-              <div className="flex justify-between items-center">
-                <h3 className="text-gray-600 font-medium">Active Users</h3>
-                <div className="bg-green-100 p-2 rounded-full">
-                  <span className="text-green-600 font-bold">{activeUsers}</span>
+            <div className="bg-white p-2.5 sm:p-3 rounded-xs border border-slate-200 shadow-2xs hover:shadow-sm transition-shadow flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">
+                  Active Users
+                </p>
+                <div className="p-1 bg-emerald-50 text-emerald-600 rounded-md shrink-0">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold text-gray-800">{activeUsers}</p>
+              <p className="text-lg sm:text-xl font-black text-emerald-600 mt-1">{activeUsers}</p>
             </div>
 
-            <div className="bg-white rounded-xl shadow-md p-2 border-l-4 border-red-500">
-              <div className="flex justify-between items-center">
-                <h3 className="text-gray-600 font-medium">Inactive Users</h3>
-                <div className="bg-red-100 p-2 rounded-full">
-                  <span className="text-red-600 font-bold">{inactiveUsers}</span>
+            <div className="bg-white p-2.5 sm:p-3 rounded-xs border border-slate-200 shadow-2xs hover:shadow-sm transition-shadow flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tight">
+                  Inactive Users
+                </p>
+                <div className="p-1 bg-rose-50 text-rose-600 rounded-md shrink-0">
+                  <XCircle className="h-3.5 w-3.5" />
                 </div>
               </div>
-              <p className="text-xl font-bold text-gray-800 mt-2">{inactiveUsers}</p>
+              <p className="text-lg sm:text-xl font-black text-rose-600 mt-1">{inactiveUsers}</p>
             </div>
           </div>
 
@@ -598,177 +640,255 @@ export default function TeamsPage() {
             </div>
           )}
 
-          {/* Filters and Search */}
-          <div className="p-3">
-            <div className="flex flex-col md:flex-row gap-4 items-center">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
-                <input
-                  type="text"
-                  placeholder="Search members by name, email, phone or role..."
-                  className="w-full pl-10 pr-4 py-3 border text-gray-700 border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
+          {/* Tabs + Search Filter Header */}
+          <div className="bg-white rounded-xs border border-slate-200 p-2.5 sm:p-3 shadow-2xs shrink-0">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              {/* Status Tabs */}
+              <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                {[
+                  { key: "all", label: "All Members", count: totalUsers, activeCls: "bg-[#A64D20] text-white shadow-xs" },
+                  { key: "active", label: "Active", count: activeUsers, activeCls: "bg-emerald-600 text-white shadow-xs" },
+                  { key: "inactive", label: "Inactive", count: inactiveUsers, activeCls: "bg-rose-600 text-white shadow-xs" },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xs text-[11px] font-bold transition-all cursor-pointer ${
+                      statusFilter === tab.key
+                        ? tab.activeCls
+                        : "text-slate-600 hover:bg-slate-100 bg-slate-50 sm:bg-transparent"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                        statusFilter === tab.key ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
               </div>
 
-              <div className="flex items-center gap-2 bg-gray-100 p-2 rounded-lg">
-                <Filter size={18} className="text-gray-500" />
-                <select
-                  className="bg-transparent border-none focus:ring-0 text-gray-700"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All Status</option>
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+              {/* Search */}
+              <div className="relative flex-1 md:max-w-xs">
+                <Search className="h-3.5 w-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search name, email, phone or role..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xs focus:outline-none focus:ring-1 focus:ring-[#A64D20] w-full"
+                />
               </div>
             </div>
           </div>
 
           {/* Members Display */}
-          {sortedMembers.length === 0 ? (
-            <div className="bg-white rounded-2xl shadow-md p-20 text-center border border-slate-100">
-              <div className="mx-auto w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-6 shadow-inner">
-                <Search size={32} className="text-slate-300" />
+          <div className="flex-1 min-h-0 bg-white rounded-xs border border-slate-300 shadow-2xs flex flex-col overflow-hidden">
+            {sortedMembers.length === 0 ? (
+              <div className="p-8 sm:p-12 text-center">
+                <Users className="h-9 w-9 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm font-bold text-slate-700">No members found</p>
+                <p className="text-xs text-slate-400">
+                  Try adjusting your search or status filter.
+                </p>
               </div>
-              <h3 className="text-xl font-black text-slate-800 uppercase tracking-widest">No members found</h3>
-              <p className="text-slate-400 mt-2 font-medium">Try adjusting your search or filters to find what you're looking for.</p>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {/* Desktop Table View */}
-              <div className="hidden lg:block bg-white shadow-sm border border-gray-300 overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-max">
-                  <thead>
-                    <tr>
-                      <th className="px-3 py-2 border border-gray-300 text-sm font-semibold text-gray-700 bg-gray-100">Member</th>
-                      <th className="px-3 py-2 border border-gray-300 text-sm font-semibold text-gray-700 bg-gray-100">Contact</th>
-                      <th className="px-3 py-2 border border-gray-300 text-sm font-semibold text-gray-700 bg-gray-100">Designation</th>
-                      <th className="px-3 py-2 border border-gray-300 text-sm font-semibold text-gray-700 bg-gray-100 text-center">Status</th>
-                      <th className="px-3 py-2 border border-gray-300 text-sm font-semibold text-gray-700 bg-gray-100 text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedMembers.map((m, idx) => (
-                      <tr key={m.CM_User_ID} className={idx % 2 === 0 ? "bg-white hover:bg-blue-50" : "bg-gray-50 hover:bg-blue-50"}>
-                        <td className="px-3 py-2 border border-gray-300">
-                          <div className="flex items-center gap-3">
-                            <div className="relative">
-                              <UserAvatar
-                                src={m.CM_Photo_URL}
-                                name={m.CM_Full_Name}
-                                size="sm"
-                                className="w-8 h-8 border border-gray-300"
-                              />
-                              <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-white ${m.CM_Is_Active === "Active" ? "bg-emerald-500" : "bg-red-500"}`} />
+            ) : (
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden lg:block flex-1 overflow-auto w-full">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="sticky top-0 z-20 bg-slate-100 shadow-[0_1px_0_0_#cbd5e1] ring-1 ring-slate-300">
+                      <tr>
+                        <th className="py-1.5 px-2 w-12 text-center text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">#</th>
+                        <th className="py-1.5 px-2 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Member</th>
+                        <th className="py-1.5 px-2 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Contact</th>
+                        <th className="py-1.5 px-2 text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Designation</th>
+                        <th className="py-1.5 px-2 text-center text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Status</th>
+                        <th className="py-1.5 px-2 text-center text-[11px] font-bold text-[#A64D20] bg-slate-100 border border-slate-300">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white text-[11px]">
+                      {paginatedMembers.map((m, idx) => {
+                        const itemIndex = (currentPage - 1) * pageSize + idx + 1;
+                        return (
+                          <tr key={m.CM_User_ID} className="hover:bg-[#fff7fa]/70 even:bg-slate-50 transition-colors group">
+                            <td className="py-1.5 px-2 text-center text-slate-400 font-mono border border-slate-300">
+                              {itemIndex}
+                            </td>
+                            <td className="py-1.5 px-2 border border-slate-300">
+                              <div className="flex items-center gap-3">
+                                <div className="relative">
+                                  <UserAvatar
+                                    src={m.CM_Photo_URL}
+                                    name={m.CM_Full_Name}
+                                    size="sm"
+                                    className="w-8 h-8 border border-slate-200"
+                                  />
+                                  <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border border-white ${m.CM_Is_Active === "Active" ? "bg-emerald-500" : "bg-red-500"}`} />
+                                </div>
+                                <p className="font-bold text-slate-900 group-hover:text-[#A64D20] transition-colors">
+                                  {m.CM_Full_Name}
+                                </p>
+                              </div>
+                            </td>
+                            <td className="py-1.5 px-2 border border-slate-300">
+                              <div className="text-slate-700 font-medium">{m.CM_Email}</div>
+                              <div className="text-[11px] text-slate-400">{m.CM_Phone_Number}</div>
+                            </td>
+                            <td className="py-1.5 px-2 border border-slate-300">
+                              <div className="flex flex-col items-start gap-1">
+                                <span className={`inline-flex px-2 py-0.5 text-[10px] font-bold rounded border ${getRoleBadgeStyle(m.CM_Role_Description, m.CM_Role_ID)}`}>
+                                  {m.CM_Role_Description || "-"}
+                                </span>
+                                {m.CM_Labor_Roll && m.CM_Labor_Roll !== m.CM_Role_Description && (
+                                  <span className="text-[11px] text-slate-500 font-medium">{m.CM_Labor_Roll}</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-1.5 px-2 text-center border border-slate-300">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${m.CM_Is_Active === "Active" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
+                                {m.CM_Is_Active}
+                              </span>
+                            </td>
+                            <td className="py-1.5 px-2 text-center border border-slate-300">
+                              {(user?.CM_Role_ID === "ROL000001" || user?.CM_Role_ID === "ROL000002") && (
+                                <button
+                                  onClick={() => handleEdit(m)}
+                                  className="p-1.5 text-slate-600 hover:text-[#A64D20] hover:bg-white border border-slate-200 rounded-xs transition-colors cursor-pointer"
+                                  title="Edit"
+                                >
+                                  <Edit size={14} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Cards View */}
+                <div className="lg:hidden flex-1 overflow-auto divide-y divide-slate-100">
+                  {paginatedMembers.map((m, idx) => {
+                    const itemIndex = (currentPage - 1) * pageSize + idx + 1;
+                    return (
+                      <div key={m.CM_User_ID} className="p-3.5 hover:bg-[#fff7fa]/80 transition-colors space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <UserAvatar
+                              src={m.CM_Photo_URL}
+                              name={m.CM_Full_Name}
+                              size="sm"
+                              className="w-10 h-10 border border-slate-200 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-bold text-slate-400 bg-slate-100 rounded px-1.5 py-0.5">
+                                  #{itemIndex}
+                                </span>
+                                <p className="font-bold text-slate-900 text-sm truncate">
+                                  {m.CM_Full_Name}
+                                </p>
+                              </div>
+                              <span className={`mt-1 inline-block text-[10px] font-bold px-2 py-0.5 rounded border ${getRoleBadgeStyle(m.CM_Role_Description, m.CM_Role_ID)}`}>
+                                {m.CM_Role_Description || "-"}
+                              </span>
                             </div>
-                            <div>
-                              <p className="font-semibold text-sm text-gray-900">{m.CM_Full_Name}</p>
-                            </div>
                           </div>
-                        </td>
-                        <td className="px-3 py-2 border border-gray-300">
-                          <div className="text-sm text-gray-700">
-                            <div>{m.CM_Email}</div>
-                            <div className="text-gray-500">{m.CM_Phone_Number}</div>
-                          </div>
-                        </td>
-                        <td className="px-3 py-2 border border-gray-300 text-sm text-gray-700">
-                          <div className="flex flex-col items-start gap-1">
-                            <span className={`inline-flex px-2 py-0.5 text-xs font-bold rounded-md border ${getRoleBadgeStyle(m.CM_Role_Description, m.CM_Role_ID)}`}>
-                              {m.CM_Role_Description || "-"}
-                            </span>
-                            {m.CM_Labor_Roll && m.CM_Labor_Roll !== m.CM_Role_Description && (
-                              <span className="text-xs text-gray-500 font-medium pl-0.5">{m.CM_Labor_Roll}</span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-2 border border-gray-300 text-center">
-                          <span className={`px-2 py-0.5 rounded text-xs font-semibold ${m.CM_Is_Active === "Active" ? "bg-green-100 text-green-800 border border-green-200" : "bg-red-100 text-red-800 border border-red-200"}`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${m.CM_Is_Active === "Active" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
                             {m.CM_Is_Active}
                           </span>
-                        </td>
-                        <td className="px-3 py-2 border border-gray-300 text-center">
-                          {(user?.CM_Role_ID === "ROL000001" || user?.CM_Role_ID === "ROL000002") && (
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50/70 p-2 rounded-lg">
+                          <div className="truncate">
+                            <p className="text-[9px] font-bold text-slate-400 uppercase">Email</p>
+                            <p className="font-medium text-slate-700 truncate mt-0.5">{m.CM_Email || "—"}</p>
+                          </div>
+                          <div className="truncate">
+                            <p className="text-[9px] font-bold text-slate-400 uppercase">Phone</p>
+                            <p className="font-semibold text-slate-700 truncate mt-0.5">{m.CM_Phone_Number || "—"}</p>
+                          </div>
+                        </div>
+
+                        {(user?.CM_Role_ID === "ROL000001" || user?.CM_Role_ID === "ROL000002") && (
+                          <div className="flex justify-end pt-1">
                             <button
                               onClick={() => handleEdit(m)}
-                              className="p-1 text-gray-600 hover:text-blue-600 transition-colors bg-white border border-gray-300 rounded hover:bg-gray-50"
-                              title="Edit"
+                              className="px-2.5 py-1 text-xs font-bold text-[#A64D20] hover:bg-[#fff7fa] border border-slate-200 rounded-xs transition-colors flex items-center gap-1"
                             >
-                              <Edit size={14} />
+                              <Edit size={13} />
+                              Edit
                             </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
 
-              {/* Mobile Grid View */}
-              <div className="lg:hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {sortedMembers.map((m) => (
-                  <div key={m.CM_User_ID} className="bg-white border border-slate-100 rounded-2xl p-5 shadow-sm active:scale-95 transition-transform relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4">
-                      <button
-                        onClick={() => toggleSelectUser(m.CM_User_ID)}
-                        className={`p-2 rounded-lg transition-all ${selectedUsers.includes(m.CM_User_ID)
-                          ? "bg-blue-600 text-white"
-                          : "bg-slate-100 text-slate-400"
-                          }`}
-                      >
-                        {selectedUsers.includes(m.CM_User_ID) ? <CheckSquare size={18} /> : <Square size={18} />}
-                      </button>
+                {/* Pagination Footer */}
+                <div className="flex-shrink-0 bg-slate-50 border-t border-slate-200 px-3 sm:px-4 py-2 flex flex-col sm:flex-row items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="text-[11px] text-slate-600">
+                      Showing{" "}
+                      <span className="font-bold text-slate-800">
+                        {paginatedMembers.length > 0 ? (currentPage - 1) * pageSize + 1 : 0}
+                      </span>{" "}
+                      to{" "}
+                      <span className="font-bold text-slate-800">
+                        {Math.min(currentPage * pageSize, sortedMembers.length)}
+                      </span>{" "}
+                      of{" "}
+                      <span className="font-bold text-slate-800">
+                        {sortedMembers.length}
+                      </span>{" "}
+                      records
                     </div>
-                    <div className="flex items-center gap-4 mb-4">
-                      <UserAvatar
-                        src={m.CM_Photo_URL}
-                        name={m.CM_Full_Name}
-                        size="lg"
-                        className="w-16 h-16 border-2 border-white shadow-lg"
-                      />
-                      <div className="min-w-0">
-                        <h4 className="font-black text-slate-900 truncate">{m.CM_Full_Name}</h4>
-                        <span className={`text-[10px] font-bold uppercase tracking-tighter px-2 py-0.5 rounded-md border inline-block ${getRoleBadgeStyle(m.CM_Role_Description, m.CM_Role_ID)}`}>
-                          {m.CM_Role_Description}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="space-y-2 pt-4 border-t border-slate-50">
-                      <div className="flex items-center text-xs font-bold text-slate-600">
-                        <Briefcase size={14} className="mr-3 text-slate-400" />
-                        <span>Role: {m.CM_Role_Description}{m.CM_Labor_Roll && m.CM_Labor_Roll !== m.CM_Role_Description ? ` (${m.CM_Labor_Roll})` : ''}</span>
-                      </div>
-                      <div className="flex items-center text-xs font-bold text-slate-600">
-                        <Mail size={14} className="mr-3 text-slate-400" />
-                        {m.CM_Email}
-                      </div>
-                      <div className="flex items-center text-xs font-bold text-slate-600">
-                        <Phone size={14} className="mr-3 text-slate-400" />
-                        {m.CM_Phone_Number}
-                      </div>
-                    </div>
-                    <div className="mt-6 flex items-center justify-between">
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${m.CM_Is_Active === "Active" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"
-                        }`}>
-                        {m.CM_Is_Active}
-                      </span>
-                      {(user?.CM_Role_ID === "ROL000001" || user?.CM_Role_ID === "ROL000002") && (
-                        <button
-                          onClick={() => handleEdit(m)}
-                          className="p-2 bg-blue-50 text-blue-600 rounded-lg"
-                        >
-                          <Edit size={18} />
-                        </button>
-                      )}
-                    </div>
+                    <select
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setCurrentPage(1);
+                      }}
+                      className="text-[11px] border border-slate-300 rounded px-2 py-0.5 bg-white outline-none focus:border-[#A64D20] font-medium text-slate-700 cursor-pointer"
+                    >
+                      <option value={10}>10 per page</option>
+                      <option value={20}>20 per page</option>
+                      <option value={50}>50 per page</option>
+                      <option value={100}>100 per page</option>
+                    </select>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={currentPage === 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      Prev
+                    </button>
+                    <span className="text-slate-700 text-[11px] font-bold px-2">
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={currentPage * pageSize >= sortedMembers.length}
+                      onClick={() => setCurrentPage((p) => p + 1)}
+                      className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 text-[11px] font-bold rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
 
           {/* Edit Modal (New User Page Grid Style Design) */}
           {editingUser && (
@@ -1159,7 +1279,7 @@ export default function TeamsPage() {
             </div>
           )}
 
-        </div>
+        </main>
 
         <style jsx global>{`
           @keyframes fadeIn {
@@ -1180,4 +1300,4 @@ export default function TeamsPage() {
       </div>
     </div>
   );
-}
+}

@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { ChevronDown, ChevronRight, HelpCircle } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, HelpCircle } from "lucide-react";
 import Logo from "./Logo";
 import UserMenu from "./UserMenu";
 import Link from "next/link";
 import { useAuthStore } from "../../store/useAuthScreenStore";
-import iconMap, { Sparkles } from "./iconMap";
-import MobileToggle from "./MobileToggle";
+import iconMap from "./iconMap";
 
 const Sidebar = ({
   isSidebarOpen,
@@ -25,42 +24,36 @@ const Sidebar = ({
 }) => {
   const { navLinks, refreshNavLinks } = useAuthStore();
   const { user } = useAuthStore();
-  const [hoveredLink, setHoveredLink] = useState(null);
   const [mounted, setMounted] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState({});
 
   const toggleSection = (section) => {
-    setCollapsedSections(prev => ({
+    setCollapsedSections((prev) => ({
       ...prev,
-      [section]: !prev[section]
+      [section]: !prev[section],
     }));
   };
 
-   const getMatchScore = (linkHref, currentPath) => {
-    if (!currentPath || !linkHref || linkHref === '#') return 0;
+  const getMatchScore = (linkHref, currentPath) => {
+    if (!currentPath || !linkHref || linkHref === "#") return 0;
 
-    // Normalizing paths that are logically part of a section but not physically nested
     const normalizePath = (p) => {
-      if (p.startsWith('/addlabors') || p.startsWith('/salary-report')) return '/labors';
-      if (p.startsWith('/additems') || p.startsWith('/purchase-history')) return '/purchase-history';
-      if (p.startsWith('/addsupplier')) return '/supplier';
-      if (p.startsWith('/addproduct')) return '/purchase-history';
-      if (p.startsWith('/projectlinking')) return '/expenses';
-      if (p.startsWith('/item-movement')) return '/warehouse';
-      if (p.startsWith('/newrole')) return '/teams';
-      if (p.startsWith('/newuser')) return '/teams';
-      if (p.startsWith('/engineer/requests')) return '/engineer/expensive-entry';
+      if (p.startsWith("/addlabors") || p.startsWith("/salary-report")) return "/labors";
+      if (p.startsWith("/projectlinking")) return "/expenses";
+      if (p.startsWith("/newrole")) return "/teams";
+      if (p.startsWith("/newuser")) return "/teams";
       return p;
     };
 
+
     const effectiveCurrentPath = normalizePath(currentPath);
-    const effectiveLinkHref = linkHref; // Sidebar links are usually already normalized
+    const effectiveLinkHref = linkHref;
 
     if (effectiveCurrentPath === effectiveLinkHref) return 100;
-    if (effectiveCurrentPath.startsWith(effectiveLinkHref + '/')) return 80;
+    if (effectiveCurrentPath.startsWith(effectiveLinkHref + "/")) return 80;
 
-    const pathSegments = effectiveCurrentPath.split('/').filter(Boolean);
-    const hrefSegments = effectiveLinkHref.split('/').filter(Boolean);
+    const pathSegments = effectiveCurrentPath.split("/").filter(Boolean);
+    const hrefSegments = effectiveLinkHref.split("/").filter(Boolean);
 
     if (pathSegments.length > 0 && pathSegments[0] === hrefSegments[0]) {
       let score = 20;
@@ -73,32 +66,42 @@ const Sidebar = ({
     return 0;
   };
 
-  const bestMatch = React.useMemo(() => {
-    const allLinks = navLinks ? Object.values(navLinks).flat() : [];
-    return allLinks.reduce((best, link) => {
-      const score = getMatchScore(link.href, pathname);
-      if (score > best.score) return { href: link.href, score };
-      return best;
-    }, { href: null, score: 0 });
-  }, [navLinks, pathname]);
-
   const orderedNavLinks = React.useMemo(() => {
     if (!navLinks) return null;
 
-    const reordered = JSON.parse(JSON.stringify(navLinks)); // deep clone
-    
-    // Sort SALES section links by custom order
+    const reordered = JSON.parse(JSON.stringify(navLinks));
+
+    const engineerReportLink = { label: "Engineer Report", href: "/dashboard/engineer-report" };
+    let hasEngineerReport = false;
+    for (const sec in reordered) {
+      if (reordered[sec].some((l) => l.href === engineerReportLink.href || l.label === "Engineer Report")) {
+        hasEngineerReport = true;
+        break;
+      }
+    }
+    if (!hasEngineerReport) {
+      const targetSection = reordered["Operations"] ? "Operations" : Object.keys(reordered)[0] || "Operations";
+      if (!reordered[targetSection]) reordered[targetSection] = [];
+      reordered[targetSection].push(engineerReportLink);
+    }
+
     const salesOrder = {
       "Sales Dashboard": 1,
       "Sales Leads": 2,
       "Visit Tracking": 3,
       "Sales Payments": 4,
       "Sales AMC": 5,
-      "Sales Reports": 6
+      "Sales Reports": 6,
+      "Product Report": 7,
     };
 
     for (const section in reordered) {
       if (section.toUpperCase() === "SALES") {
+        const productReportLink = { label: "Product Report", href: "/dashboard/crm/product-reports" };
+        if (!reordered[section].some((l) => l.href === productReportLink.href || l.label === "Product Report")) {
+          reordered[section].push(productReportLink);
+        }
+
         reordered[section].sort((a, b) => {
           const orderA = salesOrder[a.label] || 99;
           const orderB = salesOrder[b.label] || 99;
@@ -108,11 +111,10 @@ const Sidebar = ({
       }
     }
 
-    // Ensure Project Invoices link is present
     const invoiceLink = { label: "Project Invoices", href: "/projects/invoice" };
     let hasInvoiceLink = false;
     for (const sec in reordered) {
-      if (reordered[sec].some(l => l.href === invoiceLink.href || l.label === "Project Invoices" || l.label === "Create Invoice")) {
+      if (reordered[sec].some((l) => l.href === invoiceLink.href || l.label === "Project Invoices" || l.label === "Create Invoice")) {
         hasInvoiceLink = true;
         break;
       }
@@ -124,85 +126,69 @@ const Sidebar = ({
       reordered[targetSection].push(invoiceLink);
     }
 
-    if (user?.CM_Role_ID === "ROL000003") {
-      let assignedSectionName = null;
-      for (const section in reordered) {
-        const idx = reordered[section].findIndex(l => l.label === "Assigned Projects");
-        if (idx !== -1) {
-          assignedSectionName = section;
-          const link = reordered[section].splice(idx, 1)[0];
-          reordered[section].unshift(link); // Put it at the top of its section
-        }
-      }
-      
-      if (assignedSectionName) {
-        const topSection = { [assignedSectionName]: reordered[assignedSectionName] };
-        delete reordered[assignedSectionName];
-        return { ...topSection, ...reordered };
+    let assignedSectionName = null;
+    for (const section in reordered) {
+      const idx = reordered[section].findIndex((l) => l.label === "Assigned Projects");
+      if (idx !== -1) {
+        assignedSectionName = section;
+        const link = reordered[section].splice(idx, 1)[0];
+        reordered[section].unshift(link);
       }
     }
-    
+
+    if (assignedSectionName) {
+      const topSection = { [assignedSectionName]: reordered[assignedSectionName] };
+      delete reordered[assignedSectionName];
+      return { ...topSection, ...reordered };
+    }
+
     return reordered;
   }, [navLinks, user]);
 
-  
+  const bestMatch = React.useMemo(() => {
+    const allLinks = orderedNavLinks ? Object.values(orderedNavLinks).flat() : [];
+    return allLinks.reduce(
+      (best, link) => {
+        const score = getMatchScore(link.href, pathname);
+        if (score > best.score) return { href: link.href, score };
+        return best;
+      },
+      { href: null, score: 0 }
+    );
+  }, [orderedNavLinks, pathname]);
+
   useEffect(() => {
     setMounted(true);
-    // tailored to ensure if we are entering the app, we check if links are stale or need refresh
     if (refreshNavLinks) {
-      refreshNavLinks();
+      refreshNavLinks(true);
     }
+
+    const handleFocus = () => {
+      if (refreshNavLinks) {
+        refreshNavLinks(true);
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
   }, []);
 
-  // Ripple effect component
-  const RippleEffect = ({ isActive }) => (
-    <div className={`absolute inset-0 rounded-lg transition-all duration-500 ${isActive
-      ? 'bg-yellow-200/20'
-      : 'bg-transparent'
-      }`} />
-  );
-
-  // Glow effect for active items
-  const ActiveGlow = () => (
-    <div className="absolute inset-0 bg-yellow-100/10 rounded-xl blur-md scale-105" />
-  );
-
-
-
-  // Icon component that handles active and hover states internally
-  const NavIcon = ({ label, isActive, isHovered }) => {
-    const Icon = iconMap[label] || HelpCircle;
-
-    return (
-      <div className="relative">
-        <Icon
-          className={`h-5 w-5 transition-all duration-300 ${isActive
-            ? 'text-gray-800 scale-110'
-            : isHovered
-              ? 'text-gray-900 scale-105'
-              : 'text-current scale-100'
-            }`}
-        />
-        {isActive && (
-          <Sparkles
-            size={8}
-            className="absolute -top-1 -right-1 text-yellow-400 animate-pulse"
-          />
-        )}
-      </div>
-    );
+  const handleLinkClick = () => {
+    // On mobile screens, automatically close drawer after navigating
+    if (typeof window !== "undefined" && window.innerWidth < 768 && isSidebarOpen) {
+      onToggle();
+    }
   };
 
   if (!mounted) {
     return (
-      <aside className="fixed md:static inset-y-0 left-0 z-40 w-68 md:w-20 bg-white/90 backdrop-blur shadow-sm">
-        <div className="flex flex-col h-full border-r border-gray-100 animate-pulse">
-          <div className="p-4 border-b border-gray-100/80">
-            <div className="h-8 bg-gray-200 rounded"></div>
+      <aside className="fixed md:static inset-y-0 left-0 z-50 md:z-40 w-72 md:w-64 bg-[#eef4fb]">
+        <div className="flex flex-col h-full border-r border-slate-200/60 animate-pulse">
+          <div className="p-4 border-b border-slate-200/60">
+            <div className="h-8 bg-slate-200/60 rounded"></div>
           </div>
           <div className="flex-1 p-4 space-y-4">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-6 bg-gray-100 rounded"></div>
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-6 bg-slate-200/40 rounded"></div>
             ))}
           </div>
         </div>
@@ -211,174 +197,162 @@ const Sidebar = ({
   }
 
   return (
-    <>
-      <MobileToggle
-        isSidebarOpen={isSidebarOpen}
-        onToggle={onToggle}
-        notifications={notifications}
-      />
+    <aside
+      className={`${
+        isSidebarOpen
+          ? "w-72 max-w-[85vw] md:w-64 translate-x-0"
+          : "-translate-x-full md:translate-x-0 md:w-20"
+      } fixed md:static inset-y-0 left-0 z-50 md:z-40 shadow-2xl md:shadow-xl transition-all duration-300 ease-in-out shrink-0 select-none`}
+      style={{
+        background: "linear-gradient(180deg, #fffdf6ff 0%, #fff7faff 48%, #fffdfaff 100%)",
+      }}
+    >
+      <div className="flex flex-col h-full border-r border-slate-200/60 relative overflow-hidden">
+        {/* Top Header Row (Real Logo + Circular Toggle Button) */}
+        <div className="flex items-center justify-between px-3.5 py-3 border-b border-slate-200/60 relative z-10 shrink-0">
+          <Logo
+            companyName={companyName}
+            companyLogo={companyLogo}
+            companyInitials={companyInitials}
+            isSidebarOpen={isSidebarOpen}
+          />
 
-      <aside
-        className={`${isSidebarOpen ? "md:w-55 lg:w-55" : "md:w-20"
-          } fixed md:static inset-y-0 left-0 z-40 transform ${isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-          } w-60 md:w-auto bg-white/90 backdrop-blur-lg shadow-xl transition-all duration-500 ease-out`}
-        style={{
-          background: 'linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(248,250,252,0.95) 100%)'
-        }}
-      >
-        <div className="flex flex-col h-full border-r border-gray-200/50 relative overflow-visible">
-          {/* Animated background elements */}
-          <div className="absolute inset-0 opacity-5 overflow-hidden pointer-events-none">
-            <div className="absolute top-0 left-0 w-32 h-32 bg-purple-400 rounded-full blur-xl"></div>
-            <div className="absolute bottom-0 right-0 w-24 h-24 bg-indigo-400 rounded-full blur-lg"></div>
-          </div>
+          <button
+            onClick={onToggle}
+            className="flex w-7 h-7 bg-white rounded-full border border-slate-200/90 shadow-2xs items-center justify-center text-slate-600 hover:text-slate-900 transition-all shrink-0 cursor-pointer hover:bg-slate-50"
+            title={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+          >
+            {isSidebarOpen ? (
+              <ChevronLeft className="h-3.5 w-3.5 text-slate-600" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 text-slate-600" />
+            )}
+          </button>
+        </div>
 
-          {/* Logo + Toggle */}
-          <div className="flex items-center justify-between p-2 border-b border-gray-200/50 relative z-10">
-            <Logo
-              companyName={companyName}
-              companyLogo={companyLogo}
-              companyInitials={companyInitials}
-              isSidebarOpen={isSidebarOpen}
-            />
-            <button
-              onClick={onToggle}
-              className="hidden md:inline-flex text-gray-600 hover:text-gray-900 focus:outline-none transition-all duration-300 hover:scale-110 p-1.5"
-              title={isSidebarOpen ? "Minimize Sidebar" : "Expand Sidebar"}
-            >
-              {isSidebarOpen ? (
-                <ChevronRight className="h-4 w-4 transform rotate-180 transition-transform duration-300" />
-              ) : (
-                <ChevronRight className="h-4 w-4 transition-transform duration-300" />
-              )}
-            </button>
-          </div>
-
-          {/* Dynamic Nav Sections */}
-          <nav className="flex-1 overflow-y-auto px-3 py-6 space-y-8 relative z-10">
-            {orderedNavLinks && Object.keys(orderedNavLinks).length > 0 ? (
-              Object.entries(orderedNavLinks).map(([section, links]) => (
-                <div key={section} className="relative">
-                  {isSidebarOpen && (
+        {/* Dynamic Nav Sections */}
+        <nav className="flex-1 overflow-y-auto py-2 space-y-4 relative z-10 scrollbar-none">
+          {orderedNavLinks && Object.keys(orderedNavLinks).length > 0 ? (
+            Object.entries(orderedNavLinks).map(([section, links]) => (
+              <div key={section} className="relative">
+                {/* Category Header with Trailing Line matching reference */}
+                {isSidebarOpen ? (
+                  <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
+                    <span className="text-[10px] font-semibold text-slate-500 tracking-[0.16em] uppercase shrink-0">
+                      {section}
+                    </span>
+                    <div className="h-[1px] bg-slate-300/60 flex-1" />
                     <button
+                      type="button"
                       onClick={() => toggleSection(section)}
-                      className="w-full text-sm font-bold text-gray-600 uppercase mb-4 tracking-widest flex items-center px-1 hover:opacity-80 transition-opacity focus:outline-none group/header"
+                      className="text-slate-400 hover:text-slate-600 focus:outline-none p-0.5"
+                      title={collapsedSections[section] ? "Expand" : "Collapse"}
                     >
-                      <span className="bg-blue-600 bg-clip-text font-extrabold text-transparent text-left">
-                        {section}
-                      </span>
-                      <div className="ml-3 h-[1px] bg-green-400/50 flex-1 rounded-full opacity-50 group-hover/header:opacity-100 transition-opacity"></div>
                       <ChevronDown
-                        className={`ml-2 h-4 w-4 text-gray-500 transition-transform duration-300 ${collapsedSections[section] ? '-rotate-90' : 'rotate-0'
-                          }`}
+                        className={`h-3 w-3 text-slate-400 transition-transform duration-200 ${
+                          collapsedSections[section] ? "-rotate-90" : "rotate-0"
+                        }`}
                       />
                     </button>
-                  )}
-                  <ul className={`space-y-2 transition-all duration-300 overflow-hidden ${collapsedSections[section] && isSidebarOpen ? 'max-h-0 opacity-0' : 'max-h-[1000px] opacity-100'
-                    }`}>
-                    {links.map((link) => {
-                      const isActive = pathname === link.href || (bestMatch?.href === link.href && bestMatch?.score > 0);
-                      const isHovered = hoveredLink === link.href;
+                  </div>
+                ) : (
+                  <div className="px-2 pt-3 pb-1">
+                    <div className="h-[1px] bg-slate-300/60 w-full" />
+                  </div>
+                )}
 
-                      return (
-                        <li key={link.href} className="relative">
+                {/* Nav Links */}
+                <ul
+                  className={`space-y-0.5 transition-all duration-300 overflow-hidden ${
+                    collapsedSections[section] && isSidebarOpen
+                      ? "max-h-0 opacity-0"
+                      : "max-h-[1000px] opacity-100"
+                  }`}
+                >
+                  {links.map((link) => {
+                    const isActive =
+                      pathname === link.href ||
+                      (bestMatch?.href === link.href && bestMatch?.score > 0);
+                    const Icon = iconMap[link.label] || HelpCircle;
 
-                          <Link
-                            href={link.href}
-                            className={`flex items-center px-3 py-3 rounded-xl text-sm font-medium transition-all duration-500 relative overflow-hidden group ${isActive
-                              ? "bg-yellow-100/10 text-gray-900 shadow-md border-l-4 border-yellow-300 rounded-md"
-                              : "text-gray-700 hover:bg-white/80 hover:shadow-md border border-transparent hover:border-gray-200/50"
-                              }`}
-                            onMouseEnter={() => setHoveredLink(link.href)}
-                            onMouseLeave={() => setHoveredLink(null)}
+                    return (
+                      <li key={link.href} className="relative">
+                        <Link
+                          href={link.href}
+                          onClick={handleLinkClick}
+                          className={`flex items-center w-full text-[13px] transition-colors relative group ${
+                            isSidebarOpen ? "px-4 py-2.5" : "justify-center px-2 py-2.5"
+                          } ${
+                            isActive
+                              ? "bg-[#FCE8D8] text-[#A64D20] font-bold shadow-xs"
+                              : "text-[#0f2847] font-medium hover:bg-white/40 hover:text-[#002244]"
+                          }`}
+                          title={!isSidebarOpen ? link.label : undefined}
+                        >
+                          <div
+                            className={`shrink-0 ${isSidebarOpen ? "mr-3" : ""} text-[#A64D20]`}
                           >
-                            {/* Active Glow */}
-                            {isActive && <ActiveGlow />}
+                            <Icon
+                              className={`h-4.5 w-4.5 text-[#A64D20] ${
+                                isActive ? "stroke-[2.2]" : "stroke-[1.8]"
+                              }`}
+                            />
+                          </div>
 
-                            {/* Ripple background */}
-                            <RippleEffect isActive={isActive} />
+                          {isSidebarOpen && (
+                            <span className="truncate flex-1 leading-tight">
+                              {link.label}
+                            </span>
+                          )}
 
-                            {/* Custom NavIcon component handles the active/hover states internally */}
-                            <div className="mr-3 relative z-10">
-                              <NavIcon
-                                label={link.label}
-                                isActive={isActive}
-                                isHovered={isHovered}
-                              />
-                            </div>
-
-                            {isSidebarOpen && (
-                              <span className="relative z-10 transition-all duration-300">
-                                {link.label}
-                              </span>
-                            )}
-
-                            {/* Notification badge with animation */}
-                            {link.label === "Notifications" && notificationsCount > 0 && (
-                              <span className="ml-auto relative z-10">
-                                <span className="absolute -inset-1 bg-red-400 rounded-full animate-ping opacity-75"></span>
-                                <span className="relative text-xs bg-red-500 text-white px-2 py-1 rounded-full shadow-lg">
-                                  {notificationsCount}
-                                </span>
-                              </span>
-                            )}
-                            {link.label === "Product Approval" && pendingCount > 0 && (
-                              <span className="ml-auto relative z-10">
-                                <span className="absolute -inset-1 bg-yellow-400 rounded-full animate-ping opacity-75"></span>
-                                <span className="relative text-xs bg-yellow-500 text-white px-2 py-1 rounded-full shadow-lg">
-                                  {pendingCount}
-                                </span>
-                              </span>
-                            )}
-
-                            {/* Hover arrow indicator */}
-                            {isSidebarOpen && (
-                              <ChevronRight className={`h-4 w-4 ml-auto transition-all duration-300 ${isHovered ? 'translate-x-1 opacity-100' : 'translate-x-0 opacity-0'
-                                }`} />
-                            )}
-
-                            {/* Subtle hover effect */}
-                            <div className={`absolute inset-0 bg-gradient-to-r from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${isActive ? 'opacity-20' : ''
-                              }`} />
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))
-            ) : (
-              <div className="text-center py-8">
-                <div className="w-16 h-16 bg-gray-100 rounded-2xl mx-auto mb-4 flex items-center justify-center">
-                  <HelpCircle className="h-8 w-8 text-gray-400" />
-                </div>
-                <p className="text-sm text-gray-400">No menu available</p>
+                          {/* Notification badge */}
+                          {link.label === "Notifications" && notificationsCount > 0 && (
+                            <span
+                              className={`${
+                                isSidebarOpen ? "ml-auto" : "absolute top-1 right-1"
+                              } text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-500 text-white shrink-0 shadow-xs`}
+                            >
+                              {notificationsCount}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
-            )}
-          </nav>
+            ))
+          ) : (
+            <div className="text-center py-8">
+              <div className="w-12 h-12 bg-white/60 rounded-xl mx-auto mb-2 flex items-center justify-center border border-slate-200/50">
+                <HelpCircle className="h-6 w-6 text-slate-400" />
+              </div>
+              <p className="text-xs text-slate-400">No menu available</p>
+            </div>
+          )}
+        </nav>
 
-          {/* User Menu (bottom) */}
-          <div className="relative z-10">
-            <UserMenu
-              isSidebarOpen={isSidebarOpen}
-              isUserMenuOpen={isUserMenuOpen}
-              setIsUserMenuOpen={setIsUserMenuOpen}
-              onSignOut={onSignOut}
-            />
-          </div>
-          <style jsx global>{`
-          
-        ::-webkit-scrollbar {
-          display: none;
-        }
-        * {
-          -ms-overflow-style: none;
-          scrollbar-width: none;
-        }
-          `}</style>
+        {/* User Menu at Bottom */}
+        <div className="relative z-10 shrink-0">
+          <UserMenu
+            isSidebarOpen={isSidebarOpen}
+            isUserMenuOpen={isUserMenuOpen}
+            setIsUserMenuOpen={setIsUserMenuOpen}
+            onSignOut={onSignOut}
+          />
         </div>
-      </aside>
-    </>
+
+        <style jsx global>{`
+          ::-webkit-scrollbar {
+            display: none;
+          }
+          * {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+          }
+        `}</style>
+      </div>
+    </aside>
   );
 };
 

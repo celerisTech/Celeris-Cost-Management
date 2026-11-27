@@ -493,8 +493,8 @@ export default function ProjectChargesTab({ project, onBack }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead>
-                <tr className="bg-gray-50 border-b border-gray-200">
+              <thead className="bg-white border-b border-slate-200 text-[#A64D20]">
+                <tr className="bg-white text-[#A64D20]">
                   <th className="p-4 text-left text-sm font-medium text-gray-700">Type</th>
                   <th className="p-4 text-left text-sm font-medium text-gray-700">Description</th>
                   <th className="p-4 text-left text-sm font-medium text-gray-700">Date</th>

@@ -189,7 +189,7 @@ export default function ProfilePage() {
 
   if (!user) {
     return (
-      <div className="flex h-screen bg-gray-50">
+      <div className="flex h-screen bg-[#fffcf7]">
         <Navbar />
         <div className="flex-1 flex items-center justify-center">
           <div className="bg-white rounded-xl border border-gray-300 p-8 flex items-center space-x-4 shadow-sm">
@@ -202,7 +202,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-[#fffcf7]">
       <Navbar />
       <div className="flex-1 overflow-y-auto p-4 md:p-8 min-h-screen">
         <div className="max-w-6xl mx-auto">

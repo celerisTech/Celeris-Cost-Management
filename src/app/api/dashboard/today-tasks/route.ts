@@ -97,7 +97,16 @@ export async function GET(request: NextRequest) {
             OR tu.CM_Status != 'Completed'
             OR tu.CM_Update_Date >= ?
         )
-        ORDER BY p.CM_Project_Name ASC, t.CM_Task_Name ASC
+        ORDER BY 
+            CASE 
+                WHEN tu.CM_Status IS NULL OR tu.CM_Status = 'Pending' THEN 1
+                WHEN tu.CM_Status = 'In Progress' THEN 2
+                WHEN tu.CM_Status = 'Completed' THEN 3
+                WHEN tu.CM_Status = 'Delayed' OR tu.CM_Status = 'On Hold' THEN 4
+                ELSE 5
+            END ASC,
+            p.CM_Project_Name ASC, 
+            t.CM_Task_Name ASC
         `;
 
 

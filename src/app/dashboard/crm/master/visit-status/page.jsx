@@ -167,7 +167,7 @@ export default function VisitStatusMasterPage({ onClose }) {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse table-fixed">
             <thead>
-              <tr className="bg-[#eef2ff] text-blue-700 border-b border-gray-200">
+              <tr className="bg-white border-b border-slate-200 text-[#A64D20] border-b border-gray-200">
                 <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider w-20 border border-slate-200 text-blue-700 text-center">ID</th>
                 <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider border border-slate-200 text-blue-700">Status Name</th>
                 <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider border border-slate-200 text-blue-700 w-44">Badge Preview</th>

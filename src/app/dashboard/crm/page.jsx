@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useAuthStore } from "../../store/useAuthScreenStore";
 import Link from "next/link";
+import LoadingState from "@/app/components/LoadingState";
 import FollowupsOverviewModal from "../components/FollowupsOverviewModal";
+import VisitFormModal from "./components/VisitFormModal";
 import {
   Target, MapPin, CreditCard, TrendingUp, Users, Calendar,
   ArrowRight, AlertCircle, CheckCircle2, Clock, IndianRupee,
   BarChart3, ChevronRight, Phone, Building2, Eye, Star, FileText, Settings,
   Check, SlidersHorizontal, ChevronDown,
-  User
+  User,
+  Edit2
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -46,6 +49,13 @@ export default function CRMDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [isFollowupsModalOpen, setIsFollowupsModalOpen] = useState(false);
   const [isAmcModalOpen, setIsAmcModalOpen] = useState(false);
+  const [isVisitModalOpen, setIsVisitModalOpen] = useState(false);
+  const [selectedVisitForModal, setSelectedVisitForModal] = useState(null);
+
+  const handleOpenUpdateModal = (followup) => {
+    setSelectedVisitForModal(followup);
+    setIsVisitModalOpen(true);
+  };
   
   const isAdminOrManager = user?.CM_Role_ID === "ROL000001" || user?.CM_Role_ID === "ROL000002";
 
@@ -138,18 +148,29 @@ export default function CRMDashboardPage() {
     };
   };
 
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const fetchDashboard = async (from = "", to = "") => {
     try {
-      setLoading(true);
+      if (isMountedRef.current) setLoading(true);
       let url = "/api/sales-leads?type=dashboard";
       if (from) url += `&fromDate=${from}`;
       if (to) url += `&toDate=${to}`;
       const res = await fetch(url);
-      if (res.ok) setData(await res.json());
+      if (res.ok) {
+        const json = await res.json();
+        if (isMountedRef.current) setData(json);
+      }
     } catch (e) {
-      console.error(e);
+      if (isMountedRef.current) console.error(e);
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
   };
 
@@ -327,20 +348,7 @@ export default function CRMDashboardPage() {
   ];
 
   if (loading) {
-    return (
-      <div className="p-4 md:p-6 space-y-6">
-        <div className="h-8 bg-gray-200 rounded w-64 animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="h-28 bg-gray-100 rounded-xl animate-pulse" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="h-80 bg-gray-100 rounded-xl animate-pulse" />
-          <div className="h-80 bg-gray-100 rounded-xl animate-pulse" />
-        </div>
-      </div>
-    );
+    return <LoadingState message="Loading CRM Dashboard..." />;
   }
 
   return (
@@ -807,13 +815,14 @@ export default function CRMDashboardPage() {
                   <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-r border-gray-100">Company</th>
                   <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-r border-gray-100 text-center">Followup Date</th>
                   <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-r border-gray-100">Executive</th>
-                  <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100 text-center">Status</th>
+                  <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-r border-gray-100 text-center">Status</th>
+                  <th className="px-4 py-2.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="bg-white">
                 {followups.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="p-12 text-center text-gray-400">
+                    <td colSpan="7" className="p-12 text-center text-gray-400">
                       <CheckCircle2 className="h-10 w-10 mx-auto mb-2 text-emerald-300 opacity-50" />
                       <p className="text-sm font-medium">All caught up! No pending followups.</p>
                     </td>
@@ -857,10 +866,20 @@ export default function CRMDashboardPage() {
                           <span className="truncate">{f.Executive_Name || "Unassigned"}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-2 text-center border-b border-gray-100">
+                      <td className="px-4 py-2 text-center border-b border-r border-gray-100">
                         <span className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${STATUS_COLORS[f.CM_Visit_Status] || "bg-gray-100 text-gray-600 border-gray-200"}`}>
                           {f.CM_Visit_Status}
                         </span>
+                      </td>
+                      <td className="px-4 py-2 text-center border-b border-gray-100">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenUpdateModal(f)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Update</span>
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -870,6 +889,25 @@ export default function CRMDashboardPage() {
           </div>
         </div>
       </div>
+      {/* Visit Update Modal */}
+      {isVisitModalOpen && (
+        <VisitFormModal
+          isOpen={isVisitModalOpen}
+          onClose={() => {
+            setIsVisitModalOpen(false);
+            setSelectedVisitForModal(null);
+          }}
+          selectedVisit={selectedVisitForModal}
+          preselectedLeadId={selectedVisitForModal?.CM_Lead_ID || null}
+          preselectedLead={selectedVisitForModal}
+          user={user}
+          onSuccess={() => {
+            const { fromDate: from, toDate: to } = getDateRange(filterType, customRange);
+            fetchDashboard(from, to);
+          }}
+        />
+      )}
+
       {/* Animation Styles */}
       <style jsx global>{`
         @keyframes fadeIn {
@@ -878,10 +916,12 @@ export default function CRMDashboardPage() {
         }
       `}</style>
 
-      <FollowupsOverviewModal
-        isOpen={isFollowupsModalOpen}
-        onClose={() => setIsFollowupsModalOpen(false)}
-      />
+      {isFollowupsModalOpen && (
+        <FollowupsOverviewModal
+          isOpen={isFollowupsModalOpen}
+          onClose={() => setIsFollowupsModalOpen(false)}
+        />
+      )}
 
       {/* Expiring AMCs Modal */}
       {isAmcModalOpen && (

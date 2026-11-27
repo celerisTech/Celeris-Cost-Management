@@ -122,6 +122,11 @@ export async function GET(request: NextRequest) {
       grouped["Operations"].push({ href: "/work-logs", label: "Work Logs" });
     }
 
+    // Ensure Product Report is present in Sales section
+    if (grouped["Sales"] && !grouped["Sales"].some(l => l.href === "/dashboard/crm/product-reports" || l.label === "Product Report")) {
+      grouped["Sales"].push({ href: "/dashboard/crm/product-reports", label: "Product Report" });
+    }
+
     // 6. Return with no-store cache headers
     const res = NextResponse.json(
       {

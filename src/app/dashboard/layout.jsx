@@ -18,7 +18,12 @@ export default async function DashboardLayout({ children }) {
   }
 
   return (
-    <div className="h-screen bg-white">
+    <div
+      className="h-screen text-[#0f2847]"
+      style={{
+        background: "linear-gradient(180deg, #fffcefff 0%, #fff7faff 48%, #fffcf7ff 100%)",
+      }}
+    >
       <div className="flex h-screen">
         <Navbar />
         <main className="flex-1 overflow-y-auto min-w-0">

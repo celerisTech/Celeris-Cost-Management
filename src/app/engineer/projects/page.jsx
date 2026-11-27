@@ -1,12 +1,16 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useAuthStore } from '@/app/store/useAuthScreenStore';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/app/components/Navbar';
+import LoadingState from '@/app/components/LoadingState';
+import UserFranchiseModal from './components/UserFranchiseModal';
+import { Building2 } from 'lucide-react';
 
 export default function EngineerProjectsPage() {
   const { user } = useAuthStore();
+  const currentUserId = user?.CM_User_ID || user?.id || user?.userId || user?.user_id;
   const [projects, setProjects] = useState([]);
   const [filteredProjects, setFilteredProjects] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -15,6 +19,40 @@ export default function EngineerProjectsPage() {
 
   // Filter and search states
   const [searchTerm, setSearchTerm] = useState('');
+  const [franchiseTasks, setFranchiseTasks] = useState([]);
+  const [loadingFranchise, setLoadingFranchise] = useState(false);
+  const [showFranchiseModal, setShowFranchiseModal] = useState(false);
+
+  // Only count Pending tasks (including tasks with active follow-ups)
+  const pendingFranchiseCount = useMemo(() => {
+    return franchiseTasks.filter(
+      (t) => t.CM_Status === 'Pending' || t.CM_Follow_Up_Needed === 'Yes'
+    ).length;
+  }, [franchiseTasks]);
+
+  const fetchFranchiseTasks = async () => {
+    if (!currentUserId) return;
+    setLoadingFranchise(true);
+    try {
+      const res = await fetch(`/api/tasks/franchise?memberId=${currentUserId}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success) {
+          setFranchiseTasks(json.tasks || []);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load franchise tasks:', e);
+    } finally {
+      setLoadingFranchise(false);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUserId) {
+      fetchFranchiseTasks();
+    }
+  }, [currentUserId]);
   const [projectTypeFilter, setProjectTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [projectTypes, setProjectTypes] = useState([]);
@@ -33,10 +71,10 @@ export default function EngineerProjectsPage() {
   }, []);
 
   useEffect(() => {
-    if (user?.CM_User_ID) {
+    if (currentUserId) {
       async function fetchProjects() {
         try {
-          const res = await fetch(`/api/engineer-projects?engineerId=${user.CM_User_ID}`);
+          const res = await fetch(`/api/engineer-projects?engineerId=${currentUserId}`);
           if (!res.ok) throw new Error('Failed to fetch projects');
           const data = await res.json();
 
@@ -56,24 +94,35 @@ export default function EngineerProjectsPage() {
                 CM_Status: item.CM_Status,
                 CM_Planned_Start_Date: item.CM_Planned_Start_Date,
                 CM_Planned_End_Date: item.CM_Planned_End_Date,
+                CM_Created_At: item.CM_Created_At,
+                latest_task_date: null,
                 milestones: {}
               };
             }
 
-            // If there's a milestone in this row
-            if (item.CM_Milestone_ID) {
-              const milestoneId = item.CM_Milestone_ID;
+            // Track latest task or assignment date for sorting
+            const taskDate = item.CM_Assign_Date || item.task_created_at || item.CM_Planned_Start_Date;
+            if (taskDate) {
+              if (!acc[projectId].latest_task_date || new Date(taskDate) > new Date(acc[projectId].latest_task_date)) {
+                acc[projectId].latest_task_date = taskDate;
+              }
+            }
+
+            // If there's a milestone or a task in this row
+            if (item.CM_Milestone_ID || item.CM_Task_ID) {
+              const milestoneId = item.CM_Milestone_ID || `general_${projectId}`;
+              const milestoneName = item.CM_Milestone_Name || 'General Tasks';
 
               // Initialize milestone if it doesn't exist
               if (!acc[projectId].milestones[milestoneId]) {
                 acc[projectId].milestones[milestoneId] = {
-                  CM_Milestone_ID: item.CM_Milestone_ID,
-                  CM_Milestone_Name: item.CM_Milestone_Name,
-                  milestone_description: item.milestone_description,
-                  milestone_status: item.milestone_status,
+                  CM_Milestone_ID: item.CM_Milestone_ID || null,
+                  CM_Milestone_Name: milestoneName,
+                  milestone_description: item.milestone_description || '',
+                  milestone_status: item.milestone_status || 'In Progress',
                   milestone_start_date: item.milestone_start_date,
                   milestone_end_date: item.milestone_end_date,
-                  milestone_weightage: item.milestone_weightage,
+                  milestone_weightage: item.milestone_weightage || 0,
                   tasks: []
                 };
               }
@@ -148,20 +197,17 @@ export default function EngineerProjectsPage() {
       filtered = filtered.filter(project => project.CM_Status === statusFilter);
     }
 
-    // Sort projects: Most pending tasks first
+    // Sort projects:
+    // 1. Projects with pending/active tasks ALWAYS come first
+    // 2. Sort by most recently assigned task / project date so new assignments appear right at the TOP!
     filtered.sort((a, b) => {
       const getPendingCount = (project) => {
         if (!project.milestones || project.milestones.length === 0) return 0;
-        
         let pendingCount = 0;
         project.milestones.forEach(milestone => {
           if (milestone.tasks) {
             milestone.tasks.forEach(task => {
-              if (
-                task.task_status === 'Pending' ||
-                task.task_status === 'Active' ||
-                (!task.task_status && task.task_active_status === 'Active')
-              ) {
+              if (task.task_status !== 'Completed') {
                 pendingCount++;
               }
             });
@@ -173,12 +219,32 @@ export default function EngineerProjectsPage() {
       const pendingA = getPendingCount(a);
       const pendingB = getPendingCount(b);
 
-      // Primary sort: Most pending tasks first (descending)
-      if (pendingA !== pendingB) {
-        return pendingB - pendingA;
+      const hasPendingA = pendingA > 0;
+      const hasPendingB = pendingB > 0;
+
+      // Projects with pending tasks ALWAYS come first
+      if (hasPendingA && !hasPendingB) return -1;
+      if (!hasPendingA && hasPendingB) return 1;
+
+      // When both have pending tasks OR both are completed/idle:
+      // Sort by latest task assignment / creation date descending (newest first!)
+      const timeA = new Date(a.latest_task_date || a.CM_Created_At || a.CM_Planned_Start_Date || 0).getTime();
+      const timeB = new Date(b.latest_task_date || b.CM_Created_At || b.CM_Planned_Start_Date || 0).getTime();
+      if (timeA !== timeB) {
+        return timeB - timeA;
       }
-      
-      // Secondary sort by project name
+
+      // If dates match, sort by lower completion progress first
+      const statsA = getTaskStats(a);
+      const statsB = getTaskStats(b);
+      const progA = statsA.total > 0 ? (statsA.completed / statsA.total) : 0;
+      const progB = statsB.total > 0 ? (statsB.completed / statsB.total) : 0;
+
+      if (progA !== progB) {
+        return progA - progB;
+      }
+
+      // Tertiary sort alphabetically by project name
       return (a.CM_Project_Name || '').localeCompare(b.CM_Project_Name || '');
     });
 
@@ -193,10 +259,6 @@ export default function EngineerProjectsPage() {
     router.push(
       `/engineer/taskupdate?projectId=${project.CM_Project_ID}&projectName=${encodeURIComponent(project.CM_Project_Name)}`
     );
-  };
-
-  const handleAddProducts = (project) => {
-    router.push(`/projects/products?projectId=${project.CM_Project_ID}&projectName=${encodeURIComponent(project.CM_Project_Name)}`);
   };
 
   const isOverdue = (dueDate, status) => {
@@ -262,11 +324,7 @@ export default function EngineerProjectsPage() {
       total: allTasks.length,
       completed: allTasks.filter(task => task.task_status === 'Completed').length,
       inProgress: allTasks.filter(task => task.task_status === 'In Progress').length,
-      pending: allTasks.filter(task =>
-        task.task_status === 'Pending' ||
-        task.task_status === 'Active' ||
-        (!task.task_status && task.task_active_status === 'Active')
-      ).length,
+      pending: allTasks.filter(task => task.task_status !== 'Completed').length,
       overdue: allTasks.filter(task =>
         task.task_status !== 'Completed' && isOverdue(task.CM_Due_Date, task.task_status)
       ).length
@@ -305,41 +363,10 @@ export default function EngineerProjectsPage() {
 
   if (loading) {
     return (
-      <div className="h-screen">
+      <div className="flex h-screen">
         <Navbar />
-        <div className="flex-1 overflow-y-auto md:ml-64 pt-16">
-          <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 2xl:px-8">
-            {/* Header Skeleton */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-6 sm:mb-8">
-              <div className="animate-pulse">
-                <div className="h-6 sm:h-8 bg-slate-200 rounded w-1/2 sm:w-1/3 mb-2"></div>
-                <div className="h-4 bg-slate-200 rounded w-3/4 sm:w-1/2"></div>
-              </div>
-            </div>
-
-            {/* Table Skeleton */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-              <div className="p-4 sm:p-6 border-b border-slate-200">
-                <div className="animate-pulse">
-                  <div className="h-5 sm:h-6 bg-slate-200 rounded w-1/3 sm:w-1/4"></div>
-                </div>
-              </div>
-              <div className="p-4 sm:p-6">
-                <div className="space-y-4">
-                  {[...Array(6)].map((_, i) => (
-                    <div key={i} className="grid grid-cols-12 gap-3 sm:gap-4 animate-pulse">
-                      <div className="col-span-3 sm:col-span-2 h-4 bg-slate-200 rounded"></div>
-                      <div className="col-span-4 sm:col-span-3 h-4 bg-slate-200 rounded"></div>
-                      <div className="col-span-3 sm:col-span-2 h-4 bg-slate-200 rounded"></div>
-                      <div className="col-span-2 sm:col-span-2 h-4 bg-slate-200 rounded"></div>
-                      <div className="col-span-3 sm:col-span-2 h-4 bg-slate-200 rounded"></div>
-                      <div className="col-span-1 h-4 bg-slate-200 rounded"></div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="flex-1 overflow-y-auto">
+          <LoadingState message="Loading Projects..." />
         </div>
       </div>
     );
@@ -403,7 +430,23 @@ export default function EngineerProjectsPage() {
 
             {/* Right: Filters */}
             <div className="flex flex-1 items-center gap-2 w-full justify-end">
-              {/* Search Input */}
+                            {/* Franchise Tasks Button */}
+              <button
+                type="button"
+                onClick={() => setShowFranchiseModal(true)}
+                className="inline-flex items-center gap-2 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-sm font-semibold text-xs shadow-xs transition-all whitespace-nowrap cursor-pointer hover:shadow-sm"
+                title="View your assigned Franchise Tasks"
+              >
+                <Building2 className="w-4 h-4 text-amber-600" />
+                <span>Franchise Tasks</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  pendingFranchiseCount > 0 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700'
+                }`}>
+                  {pendingFranchiseCount}
+                </span>
+              </button>
+
+{/* Search Input */}
               <div className="relative max-w-xs w-full">
                 <div className="absolute inset-y-0 left-0 flex items-center pl-2 pointer-events-none">
                   <svg className="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -460,12 +503,10 @@ export default function EngineerProjectsPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-100 border-b-2 border-slate-300">
+                  <tr className="bg-white border-b border-slate-200 text-[#A64D20] text-xs font-bold uppercase tracking-wider">
                     <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Project Name</th>
                     <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Code</th>
                     <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Type</th>
-                    <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Customer</th>
-                    <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Location</th>
                     <th className="px-3 py-2 text-left font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Status</th>
                     <th className="px-3 py-2 text-center font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Tasks</th>
                     <th className="px-3 py-2 text-center font-semibold text-slate-700 border border-slate-300 whitespace-nowrap">Progress</th>
@@ -475,7 +516,7 @@ export default function EngineerProjectsPage() {
                 <tbody className="divide-y divide-gray-200">
                   {filteredProjects.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="px-4 py-8 text-center border border-slate-300">
+                      <td colSpan="7" className="px-4 py-8 text-center border border-slate-300">
                         <svg className="w-10 h-10 text-slate-400 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                         </svg>
@@ -526,15 +567,7 @@ export default function EngineerProjectsPage() {
                             )}
                           </td>
 
-                          {/* Customer */}
-                          <td className="px-3 py-2 border border-slate-300 whitespace-nowrap">
-                            <span className="text-xs text-gray-700">{project.CM_Customer_Name || '-'}</span>
-                          </td>
-
-                          {/* Location */}
-                          <td className="px-3 py-2 border border-slate-300 whitespace-nowrap">
-                            <span className="text-xs text-gray-700">{project.CM_Project_Location || '-'}</span>
-                          </td>
+                          
 
                           {/* Status */}
                           <td className="px-3 py-2 border border-slate-300 whitespace-nowrap">
@@ -575,10 +608,10 @@ export default function EngineerProjectsPage() {
                           <td className="px-3 py-2 border border-slate-300 text-center whitespace-nowrap">
                             <button
                               onClick={() => handleUpdateTasks(project)}
-                              className="inline-flex items-center justify-center gap-1 px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded shadow-sm hover:shadow-md transition-all duration-150"
-                              title="Update Tasks"
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold rounded shadow-sm hover:shadow-md transition-all duration-150"
+                              title="View Project Tasks"
                             >
-                              Task
+                              View
                             </button>
                           </td>
                         </tr>
@@ -651,15 +684,7 @@ export default function EngineerProjectsPage() {
                         )}
                       </div>
 
-                      <div>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Customer</span>
-                        <span className="font-medium text-slate-700 truncate block">{project.CM_Customer_Name || '-'}</span>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Location</span>
-                        <span className="font-medium text-slate-700 truncate block">{project.CM_Project_Location || '-'}</span>
-                      </div>
+                      
                     </div>
 
                     {/* Task Stats & Progress */}
@@ -691,7 +716,7 @@ export default function EngineerProjectsPage() {
                         onClick={() => handleUpdateTasks(project)}
                         className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition-colors flex items-center justify-center gap-1.5"
                       >
-                        Update Tasks
+                        View
                       </button>
                     </div>
                   </div>
@@ -703,6 +728,15 @@ export default function EngineerProjectsPage() {
 
         </div>
       </div>
+
+      {/* Franchise Tasks Modal for User */}
+      <UserFranchiseModal
+        isOpen={showFranchiseModal}
+        onClose={() => setShowFranchiseModal(false)}
+        tasks={franchiseTasks}
+        onRefresh={fetchFranchiseTasks}
+        loading={loadingFranchise}
+      />
 
       {/* Slide-in Animation */}
       <style jsx global>{`

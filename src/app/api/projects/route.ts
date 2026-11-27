@@ -8,19 +8,30 @@ export async function GET(request: NextRequest) {
     const type = request.nextUrl.searchParams.get('type');
     const projectId = request.nextUrl.searchParams.get('projectId');
 
-    if (type === 'engineers') {
-      const [engineers] = await db.query(
-        `SELECT CM_User_ID, CM_Full_Name, CM_Role_ID 
-         FROM ccms_users 
-         WHERE CM_Role_ID = 'ROL000003' 
-         ORDER BY CM_Full_Name ASC`
+    if (type === 'engineers' || type === 'team_members') {
+      const [members] = await db.query(
+        `SELECT u.CM_User_ID, u.CM_Full_Name, u.CM_Role_ID, r.CM_Role_Description 
+         FROM ccms_users u 
+         LEFT JOIN ccms_roles_master r ON u.CM_Role_ID = r.CM_Role_ID
+         WHERE u.CM_Is_Active = 'Active' OR u.CM_Is_Active IS NULL
+         ORDER BY u.CM_Full_Name ASC`
       );
-      return NextResponse.json(engineers);
+      return NextResponse.json(members);
+    } else if (type === 'simple' || type === 'dropdown') {
+      const [projects] = await db.query(
+        `SELECT CM_Project_ID, CM_Project_Name, CM_Project_Code 
+         FROM ccms_projects 
+         ORDER BY CM_Project_Name ASC`
+      );
+      const res = NextResponse.json(projects);
+      res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return res;
     } else if (projectId) {
       // Fetch a single project by ID
       const [projects] = await db.query(`
         SELECT 
           p.*, 
+          COALESCE(NULLIF(p.CM_Estimated_Cost, 0), (SELECT se.CM_Total FROM ccms_solar_estimates se WHERE se.CM_Project_ID = p.CM_Project_ID ORDER BY se.CM_Created_At DESC LIMIT 1), p.CM_Estimated_Cost) AS CM_Estimated_Cost,
           u.CM_Full_Name AS Project_Leader_Name,
           c.CM_Customer_Name,
           c.CM_Email,
@@ -32,7 +43,29 @@ export async function GET(request: NextRequest) {
           c.CM_Country,
           c.CM_Postal_Code,
           c.CM_GST_Number,
-          c.CM_PAN_Number
+          c.CM_PAN_Number,
+          (SELECT COUNT(*) FROM ccms_live_host_support WHERE CM_Project_ID = p.CM_Project_ID) AS feedbackCount,
+          (SELECT COUNT(DISTINCT CM_Task_ID) FROM ccms_task_master WHERE CM_Project_ID = p.CM_Project_ID) AS totalTasks,
+          (SELECT COUNT(DISTINCT t.CM_Task_ID)
+           FROM ccms_task_master t
+           LEFT JOIN (
+             SELECT tu.CM_Task_ID, tu.CM_Status
+             FROM ccms_task_update tu
+             INNER JOIN (
+               SELECT CM_Task_ID, MAX(CM_Update_ID) AS max_id
+               FROM ccms_task_update
+               GROUP BY CM_Task_ID
+             ) latest ON tu.CM_Update_ID = latest.max_id
+           ) u ON t.CM_Task_ID = u.CM_Task_ID
+           LEFT JOIN ccms_task_testing test ON t.CM_Task_ID = test.CM_Task_ID
+           LEFT JOIN ccms_task_deployment dep ON t.CM_Task_ID = dep.CM_Task_ID
+           WHERE t.CM_Project_ID = p.CM_Project_ID
+             AND (
+               (dep.CM_Deployment_ID IS NOT NULL AND COALESCE(dep.CM_Deployment_Status, 'Pending') != 'Completed')
+               OR (dep.CM_Deployment_ID IS NULL AND test.CM_Testing_ID IS NOT NULL AND COALESCE(test.CM_Testing_Status, 'Pending') != 'Completed')
+               OR (dep.CM_Deployment_ID IS NULL AND test.CM_Testing_ID IS NULL AND COALESCE(u.CM_Status, 'Pending') != 'Completed')
+             )
+          ) AS pendingTasks
         FROM ccms_projects p
         LEFT JOIN ccms_users u ON p.CM_Project_Leader_ID = u.CM_User_ID
         LEFT JOIN ccms_customer c ON p.CM_Customer_ID = c.CM_Customer_ID
@@ -66,7 +99,7 @@ export async function GET(request: NextRequest) {
           p.CM_Project_Customer_Phone,
           p.CM_Alternative_Phone,
           p.CM_Customer_Address,
-          p.CM_Estimated_Cost,
+          COALESCE(NULLIF(p.CM_Estimated_Cost, 0), (SELECT se.CM_Total FROM ccms_solar_estimates se WHERE se.CM_Project_ID = p.CM_Project_ID ORDER BY se.CM_Created_At DESC LIMIT 1), p.CM_Estimated_Cost) AS CM_Estimated_Cost,
           p.CM_Actual_Cost,
           p.CM_Latitude,
           p.CM_Longitude,
@@ -87,7 +120,28 @@ export async function GET(request: NextRequest) {
           c.CM_Postal_Code,
           c.CM_GST_Number,
           c.CM_PAN_Number,
+          (SELECT COUNT(*) FROM ccms_live_host_support WHERE CM_Project_ID = p.CM_Project_ID) AS feedbackCount,
           (SELECT COUNT(DISTINCT CM_Task_ID) FROM ccms_task_master WHERE CM_Project_ID = p.CM_Project_ID) AS totalTasks,
+          (SELECT COUNT(DISTINCT t.CM_Task_ID)
+           FROM ccms_task_master t
+           LEFT JOIN (
+             SELECT tu.CM_Task_ID, tu.CM_Status
+             FROM ccms_task_update tu
+             INNER JOIN (
+               SELECT CM_Task_ID, MAX(CM_Update_ID) AS max_id
+               FROM ccms_task_update
+               GROUP BY CM_Task_ID
+             ) latest ON tu.CM_Update_ID = latest.max_id
+           ) u ON t.CM_Task_ID = u.CM_Task_ID
+           LEFT JOIN ccms_task_testing test ON t.CM_Task_ID = test.CM_Task_ID
+           LEFT JOIN ccms_task_deployment dep ON t.CM_Task_ID = dep.CM_Task_ID
+           WHERE t.CM_Project_ID = p.CM_Project_ID
+             AND (
+               (dep.CM_Deployment_ID IS NOT NULL AND COALESCE(dep.CM_Deployment_Status, 'Pending') != 'Completed')
+               OR (dep.CM_Deployment_ID IS NULL AND test.CM_Testing_ID IS NOT NULL AND COALESCE(test.CM_Testing_Status, 'Pending') != 'Completed')
+               OR (dep.CM_Deployment_ID IS NULL AND test.CM_Testing_ID IS NULL AND COALESCE(u.CM_Status, 'Pending') != 'Completed')
+             )
+          ) AS pendingTasks,
           (SELECT COUNT(DISTINCT t.CM_Task_ID) 
            FROM ccms_task_master t
            JOIN (
@@ -193,7 +247,11 @@ export async function POST(request: Request) {
     const db = await getDb();
     const body = await request.json();
 
-    const requiredFields = ['CM_Project_Name', 'CM_Company_ID', 'CM_Project_Leader_ID'];
+    if (!body.CM_Company_ID) {
+      body.CM_Company_ID = 'COM000001';
+    }
+
+    const requiredFields = ['CM_Project_Name', 'CM_Project_Leader_ID'];
     const missingFields = requiredFields.filter(
       (field) => !body[field] || body[field].toString().trim() === ''
     );
@@ -244,6 +302,24 @@ export async function POST(request: Request) {
     // Process field values 
     const estCost = parseDecimal(body.CM_Estimated_Cost);
     const actCost = parseDecimal(body.CM_Actual_Cost);
+    const plannedStart = formatDateForDB(body.CM_Planned_Start_Date);
+    const plannedEnd = formatDateForDB(body.CM_Planned_End_Date);
+
+    if (plannedEnd) {
+      if (plannedStart && plannedEnd < plannedStart) {
+        return NextResponse.json(
+          { error: 'Planned End Date cannot be earlier than Planned Start Date.' },
+          { status: 400 }
+        );
+      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      if (plannedEnd < todayStr) {
+        return NextResponse.json(
+          { error: 'Planned End Date cannot be in the past or already completed.' },
+          { status: 400 }
+        );
+      }
+    }
 
     // Insert with NULL Project ID → trigger will auto-generate PRJ000xxx
     await db.query(
@@ -324,6 +400,41 @@ async function updateProject(request: Request) {
       return res;
     }
 
+    const sanitizeValue = (value: any) =>
+      value === '' || value === undefined || value === null ? null : value;
+
+    const parseDecimal = (value: any) => {
+      if (value === '' || value === undefined || value === null) return null;
+      const parsed = parseFloat(value);
+      return isNaN(parsed) ? null : parsed;
+    };
+
+    // Support partial update: when only CM_Estimated_Cost is updated
+    if (body.CM_Project_Name === undefined && body.CM_Estimated_Cost !== undefined) {
+      const estCost = parseDecimal(body.CM_Estimated_Cost);
+      await db.query(
+        `UPDATE ccms_projects SET CM_Estimated_Cost = ?, CM_Uploaded_At = NOW() WHERE CM_Project_ID = ?`,
+        [estCost, CM_Project_ID]
+      );
+
+      // Also update ccms_solar_estimates if present
+      if (estCost !== null) {
+        await db.query(
+          `UPDATE ccms_solar_estimates SET CM_Total = ?, CM_Updated_At = NOW() WHERE CM_Project_ID = ?`,
+          [estCost, CM_Project_ID]
+        );
+      }
+
+      const res = NextResponse.json({
+        success: true,
+        message: 'Project estimated cost updated successfully',
+        CM_Project_ID,
+        CM_Estimated_Cost: estCost
+      });
+      res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+
     const requiredFields = ['CM_Project_Name', 'CM_Project_Leader_ID'];
     const missingFields = requiredFields.filter(
       (field) => !body[field] || body[field].toString().trim() === ''
@@ -337,15 +448,6 @@ async function updateProject(request: Request) {
       res.headers.set('Cache-Control', 'no-store');
       return res;
     }
-
-    const sanitizeValue = (value: any) =>
-      value === '' || value === undefined || value === null ? null : value;
-
-    const parseDecimal = (value: any) => {
-      if (value === '' || value === undefined || value === null) return null;
-      const parsed = parseFloat(value);
-      return isNaN(parsed) ? null : parsed;
-    };
 
     // Improved date formatting in POST and PUT handlers
     const formatDateForDB = (dateString: any) => {
@@ -371,15 +473,23 @@ async function updateProject(request: Request) {
       }
     };
 
-
     const estCost = parseDecimal(body.CM_Estimated_Cost);
     const actCost = parseDecimal(body.CM_Actual_Cost);
+    const plannedStart = formatDateForDB(body.CM_Planned_Start_Date);
+    const plannedEnd = formatDateForDB(body.CM_Planned_End_Date);
+
+    if (plannedStart && plannedEnd && plannedEnd < plannedStart) {
+      return NextResponse.json(
+        { error: 'Planned End Date cannot be earlier than Planned Start Date.' },
+        { status: 400 }
+      );
+    }
 
     // Update existing project with correctly formatted dates
     await db.query(
       `UPDATE ccms_projects SET
         CM_Project_Code = ?, 
-        CM_Company_ID = ?, 
+        CM_Company_ID = COALESCE(?, CM_Company_ID, 'COM000001'), 
         CM_Customer_ID = ?, 
         CM_Project_Type = ?,
         CM_Project_Name = ?, 
@@ -421,6 +531,14 @@ async function updateProject(request: Request) {
       ]
     );
 
+    // Keep ccms_solar_estimates in sync if estCost is provided
+    if (estCost !== null && estCost !== undefined) {
+      await db.query(
+        `UPDATE ccms_solar_estimates SET CM_Total = ?, CM_Updated_At = NOW() WHERE CM_Project_ID = ?`,
+        [estCost, CM_Project_ID]
+      );
+    }
+
     const res = NextResponse.json(
       { success: true, message: 'Project updated successfully', CM_Project_ID },
       { status: 200 }
@@ -437,5 +555,3 @@ async function updateProject(request: Request) {
     return res;
   }
 }
-
-

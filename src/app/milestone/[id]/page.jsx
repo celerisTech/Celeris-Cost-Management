@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import LoadingState from '@/app/components/LoadingState';
 
 // Helper function to safely format currency
 const formatCurrency = (value) => {
@@ -33,11 +33,7 @@ export default function MilestoneSummaryPage() {
   }, [id]);
 
   if (loading) {
-    return (
-      <div className="flex justify-center items-center h-80 text-gray-600">
-        <Loader2 className="animate-spin mr-2" /> Loading milestone data...
-      </div>
-    );
+    return <LoadingState message="Loading Milestone Data..." />;
   }
 
   if (!data) {

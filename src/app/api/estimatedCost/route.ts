@@ -31,6 +31,7 @@ interface EstimateTotals {
   otherTotal: number;
   subtotal: number;
   total: number;
+  grandTotal?: number;
 }
 
 interface EstimateRequestBody {
@@ -136,17 +137,29 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    if (!CM_Company_ID) {
-      return NextResponse.json({
-        error: 'Company ID is required',
-        debug: {
-          providedCompanyId: CM_Company_ID,
-          projectDetails: JSON.stringify(projectDetails)
-        }
-      }, { status: 400 });
-    }
+    // Auto-resolve company ID and project details if missing
+    let companyId = CM_Company_ID || projectDetails?.companyId;
+    let projectName = projectDetails?.projectName || '';
+    let location = projectDetails?.location || '';
 
     const db = await getDb();
+
+    if (!companyId || !projectName) {
+      const [projRows] = await db.query(
+        'SELECT CM_Company_ID, CM_Project_Name, CM_Project_Location FROM ccms_projects WHERE CM_Project_ID = ?',
+        [CM_Project_ID]
+      );
+      const projectList = projRows as any[];
+      if (Array.isArray(projectList) && projectList.length > 0) {
+        if (!companyId) companyId = projectList[0].CM_Company_ID || 'COM000001';
+        if (!projectName) projectName = projectList[0].CM_Project_Name || '';
+        if (!location) location = projectList[0].CM_Project_Location || '';
+      } else {
+        if (!companyId) companyId = 'COM000001';
+      }
+    }
+
+    const totalCost = Number(totals?.total ?? totals?.grandTotal ?? 0) || 0;
 
     // First check if a record already exists for this project
     const [rows] = await db.query(
@@ -172,17 +185,17 @@ export async function POST(request: NextRequest) {
           CM_Updated_At = NOW()
         WHERE CM_Project_ID = ?`,
         [
-          CM_Company_ID,
-          projectDetails.projectName || '',
-          projectDetails.location || '',
-          projectDetails.systemSize || '',
-          JSON.stringify(equipmentItems),
-          JSON.stringify(laborItems),
-          JSON.stringify(otherItems),
-          totals.equipmentTotal || 0,
-          totals.laborTotal || 0,
-          totals.otherTotal || 0,
-          totals.total || 0,
+          companyId,
+          projectName,
+          location,
+          projectDetails?.systemSize || '',
+          JSON.stringify(equipmentItems || []),
+          JSON.stringify(laborItems || []),
+          JSON.stringify(otherItems || []),
+          totals?.equipmentTotal || 0,
+          totals?.laborTotal || 0,
+          totals?.otherTotal || 0,
+          totalCost,
           CM_Project_ID
         ]
       );
@@ -222,17 +235,17 @@ export async function POST(request: NextRequest) {
         )`,
         [
           CM_Project_ID,
-          CM_Company_ID,
-          projectDetails.projectName || '',
-          projectDetails.location || '',
-          projectDetails.systemSize || '',
-          JSON.stringify(equipmentItems),
-          JSON.stringify(laborItems),
-          JSON.stringify(otherItems),
-          totals.equipmentTotal || 0,
-          totals.laborTotal || 0,
-          totals.otherTotal || 0,
-          totals.total || 0
+          companyId,
+          projectName,
+          location,
+          projectDetails?.systemSize || '',
+          JSON.stringify(equipmentItems || []),
+          JSON.stringify(laborItems || []),
+          JSON.stringify(otherItems || []),
+          totals?.equipmentTotal || 0,
+          totals?.laborTotal || 0,
+          totals?.otherTotal || 0,
+          totalCost
         ]
       );
     }
@@ -242,24 +255,24 @@ export async function POST(request: NextRequest) {
       `UPDATE ccms_projects 
        SET CM_Estimated_Cost = ?, CM_Uploaded_At = NOW() 
        WHERE CM_Project_ID = ?`,
-      [totals.total || 0, CM_Project_ID]
+      [totalCost, CM_Project_ID]
     );
 
     const res = NextResponse.json({
       message: 'Cost estimate saved successfully',
       estimate: {
         CM_Project_ID,
-        CM_Company_ID,
-        CM_Project_Name: projectDetails.projectName || '',
-        CM_Location: projectDetails.location || '',
-        CM_System_Size: projectDetails.systemSize || '',
+        CM_Company_ID: companyId,
+        CM_Project_Name: projectName,
+        CM_Location: location,
+        CM_System_Size: projectDetails?.systemSize || '',
         CM_Equipment_Items: equipmentItems,
         CM_Labor_Items: laborItems,
         CM_Other_Items: otherItems,
-        CM_Equipment_Total: totals.equipmentTotal || 0,
-        CM_Labor_Total: totals.laborTotal || 0,
-        CM_Other_Total: totals.otherTotal || 0,
-        CM_Total: totals.total || 0
+        CM_Equipment_Total: totals?.equipmentTotal || 0,
+        CM_Labor_Total: totals?.laborTotal || 0,
+        CM_Other_Total: totals?.otherTotal || 0,
+        CM_Total: totalCost
       }
     }, { status: 200 });
     res.headers.set('Cache-Control', 'no-store');

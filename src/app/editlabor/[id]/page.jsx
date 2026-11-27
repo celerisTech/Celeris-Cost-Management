@@ -9,6 +9,7 @@ import {
   Trash2
 } from "lucide-react";
 import Navbar from "@/app/components/Navbar";
+import LoadingState from "@/app/components/LoadingState";
 import toast from "react-hot-toast";
 import { useAuthStore } from '../../store/useAuthScreenStore';
 import { formatTitleCase, formatSentenceCase } from "../../utils/textUtils";
@@ -330,13 +331,10 @@ export default function EditLaborPage() {
 
   if (loading)
     return (
-      <div className="flex flex-row h-screen bg-gray-50">
+      <div className="flex flex-row h-screen bg-[#fffcf7]">
         <Navbar />
-        <div className="flex-1 overflow-y-auto p-4 md:p-8 min-h-screen flex items-center justify-center">
-          <div className="flex flex-col items-center justify-center p-8 bg-white border border-gray-300 rounded shadow-sm">
-            <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-3" />
-            <p className="text-sm font-medium text-gray-700">Loading Employee Details...</p>
-          </div>
+        <div className="flex-1 overflow-y-auto min-h-screen">
+          <LoadingState message="Loading Employee Details..." />
         </div>
       </div>
     );
@@ -344,7 +342,7 @@ export default function EditLaborPage() {
   const inputClasses = "w-full h-full px-3 py-2.5 text-sm text-gray-800 bg-transparent focus:outline-none focus:bg-blue-50 focus:ring-inset focus:ring-2 focus:ring-blue-500 transition-colors disabled:bg-gray-50";
 
   return (
-    <div className="flex h-screen bg-gray-50 font-sans">
+    <div className="flex h-screen bg-[#fffcf7] font-sans">
       <Navbar />
       <div className="flex-1 overflow-y-auto p-4 md:p-8 min-h-screen">
         <div className="max-w-6xl mx-auto">

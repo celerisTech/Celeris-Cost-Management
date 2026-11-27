@@ -6,7 +6,8 @@
     "dev": "next dev --webpack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "db:triggers": "node scripts/install_triggers.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.609.0",

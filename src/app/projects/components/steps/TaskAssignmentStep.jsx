@@ -12,6 +12,13 @@ const toInputDateSafe = (value) => {
   if (!value && value !== 0) return '';
   // If already a plain YYYY-MM-DD
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  // If DD-MM-YYYY or DD/MM/YYYY
+  if (typeof value === 'string') {
+    const ddmmyyyy = value.trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (ddmmyyyy) {
+      return `${ddmmyyyy[3]}-${pad(Number(ddmmyyyy[2]))}-${pad(Number(ddmmyyyy[1]))}`;
+    }
+  }
   // If it's a number (timestamp)
   if (typeof value === 'number') {
     const d = new Date(value);
@@ -84,11 +91,12 @@ export default function TaskAssignmentStep({
   handleStepNavigation
 }) {
   // Use safe helpers if parent didn't provide them
-  const _toInputDate = toInputDate || toInputDateSafe;
+  const _toInputDate = toInputDateSafe;
   const _formatDateForApi = formatDateForApi || ((d) => {
     return _toInputDate(d) || null;
   });
   const [selectedTaskIndex, setSelectedTaskIndex] = useState(null);
+
 
   // Fetch milestones on component mount if not provided
   useEffect(() => {
@@ -112,10 +120,7 @@ export default function TaskAssignmentStep({
       errs.CM_Task_Name = 'Task name is required.';
     }
 
-    // Milestone validation - now required
-    if (!tf.CM_Milestone_ID) {
-      errs.CM_Milestone_ID = 'Milestone selection is required.';
-    }
+    // Milestone validation - optional/handled automatically
 
     // Date validations - use direct values since inputs are already YYYY-MM-DD
     if (!tf.CM_Assign_Date) {
@@ -135,19 +140,8 @@ export default function TaskAssignmentStep({
         errs.CM_Due_Date = errs.CM_Due_Date || 'Invalid date format.';
       } else if (dMs < aMs) {
         errs.CM_Due_Date = 'Due date must be the same or after assign date.';
-      } else if (createdProjectStartDate && createdProjectEndDate) {
-        const psMs = ymdToUtcMs(_toInputDate(createdProjectStartDate));
-        const peMs = ymdToUtcMs(_toInputDate(createdProjectEndDate));
-
-        if (!isNaN(psMs) && !isNaN(peMs)) {
-          if (aMs < psMs) {
-            errs.CM_Assign_Date = 'Assign date cannot be before project start date.';
-          }
-          if (dMs > peMs) {
-            errs.CM_Due_Date = 'Due date cannot be after project end date.';
-          }
-        }
       }
+
 
       // Validate task dates against milestone dates if a milestone is selected
       if (tf.CM_Milestone_ID && !errs.CM_Milestone_ID) {
@@ -252,11 +246,12 @@ export default function TaskAssignmentStep({
   };
 
   const handleContinueWithoutSaving = () => {
-    handleStepNavigation(5); // Navigate to Success step
+    handleStepNavigation(4); // Navigate to Success step
   };
 
 
   const addTaskRow = () => {
+    setEditingIndex(null);
     setTaskForms((prev) => [...prev, { ...blankTask, CM_Project_ID: createdProjectId }]);
     setTaskErrorsArray((prev) => [...prev, {}]);
     setTaskLoadingArray((prev) => [...prev, false]);
@@ -265,6 +260,11 @@ export default function TaskAssignmentStep({
   };
 
   const removeTaskRow = (index) => {
+    if (editingIndex === index) {
+      setEditingIndex(null);
+    } else if (editingIndex !== null && index < editingIndex) {
+      setEditingIndex(prev => prev - 1);
+    }
     setTaskForms((prev) => prev.filter((_, i) => i !== index));
     setTaskErrorsArray((prev) => prev.filter((_, i) => i !== index));
     setTaskLoadingArray((prev) => prev.filter((_, i) => i !== index));
@@ -316,22 +316,22 @@ export default function TaskAssignmentStep({
         if (pl) t.CM_Engineer_ID = pl;
       }
 
+      const creator = authUser?.CM_Full_Name || authUser?.name || authUser?.username || authUser?.email || 'Admin';
+      const effectiveProjectId = projectId || form?.CM_Project_ID || t.CM_Project_ID;
+      const effectiveCompanyId = t.CM_Company_ID || form?.CM_Company_ID || authUser?.company?.CM_Company_ID || authUser?.CM_Company_ID || 'COM000001';
+
       const payload = {
         CM_Task_Name: t.CM_Task_Name || null,
         CM_Milestone_ID: t.CM_Milestone_ID || null,
-        CM_Company_ID:
-          t.CM_Company_ID ||
-          authUser?.company?.CM_Company_ID ||
-          authUser?.CM_Company_ID ||
-          null,
-        CM_Project_ID: projectId,
+        CM_Company_ID: effectiveCompanyId,
+        CM_Project_ID: effectiveProjectId,
         CM_Engineer_ID: t.CM_Engineer_ID,
         CM_Assign_Date: _formatDateForApi(t.CM_Assign_Date),
         CM_Due_Date: _formatDateForApi(t.CM_Due_Date),
         CM_Is_Active: t.CM_Is_Active ?? 'Active',
         CM_Image_URL: t.CM_Image_URL || null,
-        CM_Created_By: t.CM_Created_By || authUser?.CM_Full_Name,
-        CM_Uploaded_By: authUser?.CM_Full_Name || t.CM_Uploaded_By,
+        CM_Created_By: t.CM_Created_By || creator,
+        CM_Uploaded_By: authUser?.CM_Full_Name || t.CM_Uploaded_By || creator,
       };
 
       const isUpdate = !!t.CM_Task_ID;
@@ -405,13 +405,11 @@ export default function TaskAssignmentStep({
     const anySuccess = results.some((r) => r.success);
     if (anySuccess) {
       setTaskGeneralMessage('✅ Tasks processed successfully. See per-task messages for details.');
-      setTimeout(() => handleStepNavigation(5), 500); // Navigate to Success step
+      setTimeout(() => handleStepNavigation(4), 500); // Navigate to Success step
     } else {
       setTaskGeneralMessage('❌ All tasks failed. Check per-task messages for details.');
     }
   };
-
-  // ... rest of the component (getProjectLeaderName, getMilestoneName, getMilestoneDateRange, etc.) remains the same
 
   const getProjectLeaderName = () => {
     const leaderId = form?.CM_Project_Leader_ID;
@@ -427,19 +425,103 @@ export default function TaskAssignmentStep({
   };
 
   const getMilestoneDateRange = (milestoneId) => {
-    if (!milestoneId) return { min: '', max: '' };
+    if (!milestoneId) return { min: undefined, max: undefined };
     const found = (milestones || []).find(m => m.CM_Milestone_ID === milestoneId);
-    if (!found) return { min: '', max: '' };
+    if (!found) return { min: undefined, max: undefined };
 
-    return {
-      min: _toInputDate(found.CM_Planned_Start_Date) || '',
-      max: _toInputDate(found.CM_Planned_End_Date) || ''
-    };
+    const min = _toInputDate(found.CM_Planned_Start_Date) || undefined;
+    const rawMax = _toInputDate(found.CM_Planned_End_Date) || undefined;
+    const max = (min && rawMax && rawMax >= min) ? rawMax : undefined;
+
+    return { min, max };
   };
 
   // Safe displayed project start/end (YYYY-MM-DD)
-  const displayedProjectStart = _toInputDate(createdProjectStartDate || form?.CM_Planned_Start_Date);
-  const displayedProjectEnd = _toInputDate(createdProjectEndDate || form?.CM_Planned_End_Date || form?.CM_Plenned_End_Date);
+  const displayedProjectStart = _toInputDate(createdProjectStartDate || form?.CM_Planned_Start_Date) || undefined;
+  const rawProjectEnd = _toInputDate(createdProjectEndDate || form?.CM_Planned_End_Date || form?.CM_Plenned_End_Date) || undefined;
+  const displayedProjectEnd = (displayedProjectStart && rawProjectEnd && rawProjectEnd >= displayedProjectStart)
+    ? rawProjectEnd
+    : undefined;
+
+  const [internalEngineers, setInternalEngineers] = useState(engineers || []);
+
+  useEffect(() => {
+    if (engineers && engineers.length > 0) {
+      setInternalEngineers(engineers);
+    } else {
+      fetch('/api/projects?type=engineers')
+        .then(r => r.json())
+        .then(data => {
+          if (Array.isArray(data) && data.length > 0) setInternalEngineers(data);
+        })
+        .catch(err => console.error('Error fetching fallback members:', err));
+    }
+  }, [engineers]);
+
+  const engineersList = internalEngineers.length > 0 ? internalEngineers : (engineers || []);
+
+  const [editingIndex, setEditingIndex] = useState(null);
+  const currentTaskIndex = editingIndex !== null ? editingIndex : Math.max(0, taskForms.length - 1);
+  const currentTask = taskForms[currentTaskIndex];
+  const currentMemberId = currentTask?.CM_Engineer_ID || '';
+
+  // Group available members by their team for clean and organized selection
+  const groupedEngineers = React.useMemo(() => {
+    const groups = {};
+    (engineersList || []).forEach((eng) => {
+      const role = (eng.CM_Role_Description || '').trim().toLowerCase();
+      let groupName = '💻 Development Team';
+      if (role.includes('implementation')) {
+        groupName = '🚀 Implementation Team';
+      } else if (role.includes('sales') || role.includes('franchise')) {
+        groupName = '🏢 Sales / Franchise Team';
+      } else if (role.includes('owner') || role.includes('manager')) {
+        groupName = '👑 Leadership / Management';
+      }
+      if (!groups[groupName]) groups[groupName] = [];
+      groups[groupName].push(eng);
+    });
+    return groups;
+  }, [engineersList]);
+
+  // Analyze the selected member and determine their team & sync destination
+  const selectedMemberInfo = React.useMemo(() => {
+    if (!currentMemberId) return null;
+    const eng = (engineersList || []).find(e => String(e.CM_User_ID) === String(currentMemberId));
+    if (!eng) return null;
+
+    const role = (eng.CM_Role_Description || '').trim().toLowerCase();
+    if (role.includes('implementation')) {
+      return {
+        teamTitle: 'Implementation Team',
+        icon: '🚀',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        syncCard: 'Implementation Card'
+      };
+    }
+    if (role.includes('sales') || role.includes('franchise')) {
+      return {
+        teamTitle: 'Sales / Franchise Hub',
+        icon: '🏢',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        syncCard: 'Franchise Hubs Card'
+      };
+    }
+    if (role.includes('owner') || role.includes('manager')) {
+      return {
+        teamTitle: `${eng.CM_Role_Description?.trim() || 'Owner'} (Dev Card)`,
+        icon: '👑',
+        badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+        syncCard: 'Development Card'
+      };
+    }
+    return {
+      teamTitle: 'Development Team',
+      icon: '💻',
+      badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+      syncCard: 'Development Card'
+    };
+  }, [currentMemberId, engineersList]);
 
   return (
     <div className="min-h-full">
@@ -509,21 +591,7 @@ export default function TaskAssignmentStep({
               />
             </div>
 
-            {/* Add milestone count summary if there are milestones */}
-            {milestones && milestones.length > 0 && (
-              <div className="md:col-span-3 mt-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Project Milestones</label>
-                <div className="flex flex-wrap gap-2">
-                  {milestones.map(milestone => (
-                    <div key={milestone.CM_Milestone_ID} className="px-3 py-1.5 border border-gray-300 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
-                      {milestone.CM_Milestone_Name}
-                      <span className="text-blue-400 mx-1">•</span>
-                      {_toInputDate(milestone.CM_Planned_Start_Date)} to {_toInputDate(milestone.CM_Planned_End_Date)}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+
           </div>
         </section>
 
@@ -537,19 +605,30 @@ export default function TaskAssignmentStep({
                 <h3 className="ml-2 text-lg font-bold text-gray-800">Task Assignment</h3>
               </div>
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={addTaskRow}
-                  className="px-3 py-1.5 border border-green-300 rounded-md text-white bg-green-500 hover:bg-green-600 transition text-sm font-medium flex items-center gap-1"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                  </svg>
-                  Add Task
-                </button>
+                {editingIndex !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditingIndex(null)}
+                    className="px-3 py-1.5 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 transition text-sm font-medium"
+                  >
+                    Cancel Editing
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={addTaskRow}
+                    className="px-3 py-1.5 border border-green-300 rounded-md text-white bg-green-500 hover:bg-green-600 transition text-sm font-medium flex items-center gap-1"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    Add Task
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    setEditingIndex(null);
                     setTaskForms([{ ...blankTask, CM_Project_ID: createdProjectId }]);
                     setTaskErrorsArray([{}]);
                     setTaskMessagesArray(['']);
@@ -565,8 +644,10 @@ export default function TaskAssignmentStep({
             <div className="p-4 rounded-md border border-gray-200 bg-blue-50/30 text-black">
               <div className="text-sm font-medium text-gray-700 mb-3 flex items-center gap-2">
                 <div className="w-1.5 h-1.5 bg-blue-500 rounded-full"></div>
-                {taskForms[taskForms.length - 1]?.CM_Task_ID
-                  ? `Task : ${taskForms.length} (ID: ${taskForms[taskForms.length - 1].CM_Task_ID})`
+                {taskForms[currentTaskIndex]?.CM_Task_ID
+                  ? `Task (ID: ${taskForms[currentTaskIndex].CM_Task_ID})`
+                  : editingIndex !== null
+                  ? `Editing Task #${editingIndex + 1}`
                   : `New Task : ${taskForms.length}`}
               </div>
 
@@ -576,86 +657,88 @@ export default function TaskAssignmentStep({
                 </label>
                 <input
                   name="CM_Task_Name"
-                  value={taskForms[taskForms.length - 1]?.CM_Task_Name || ''}
-                  onChange={(e) => handleSingleTaskFieldChange(taskForms.length - 1, e)}
+                  value={taskForms[currentTaskIndex]?.CM_Task_Name || ''}
+                  onChange={(e) => handleSingleTaskFieldChange(currentTaskIndex, e)}
                   placeholder="e.g. Site inspection, Foundation work"
-                  className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[taskForms.length - 1]?.CM_Task_Name
+                  className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[currentTaskIndex]?.CM_Task_Name
                     ? 'border-red-500 bg-red-50'
                     : 'border-gray-300'
                     }`}
                 />
-                {taskErrorsArray[taskForms.length - 1]?.CM_Task_Name && (
+                {taskErrorsArray[currentTaskIndex]?.CM_Task_Name && (
                   <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
                     <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
                     </svg>
-                    {taskErrorsArray[taskForms.length - 1].CM_Task_Name}
+                    {taskErrorsArray[currentTaskIndex].CM_Task_Name}
                   </p>
                 )}
               </div>
 
-              {/* Add Milestone Selection - New field */}
-              <div className="mb-3">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Milestone <span className="text-red-500">*</span>
-                </label>
-                <select
-                  name="CM_Milestone_ID"
-                  value={taskForms[taskForms.length - 1]?.CM_Milestone_ID || ''}
-                  onChange={(e) => handleSingleTaskFieldChange(taskForms.length - 1, e)}
-                  className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[taskForms.length - 1]?.CM_Milestone_ID
-                    ? 'border-red-500 bg-red-50'
-                    : 'border-gray-300'
-                    }`}
-                >
-                  <option value="">Select a Milestone</option>
-                  {(milestones || []).map((milestone) => (
-                    <option key={milestone.CM_Milestone_ID} value={milestone.CM_Milestone_ID}>
-                      {milestone.CM_Milestone_Name} ({_toInputDate(milestone.CM_Planned_Start_Date)} to {_toInputDate(milestone.CM_Planned_End_Date)})
-                    </option>
-                  ))}
-                </select>
-                {taskErrorsArray[taskForms.length - 1]?.CM_Milestone_ID && (
-                  <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
-                    </svg>
-                    {taskErrorsArray[taskForms.length - 1].CM_Milestone_ID}
-                  </p>
-                )}
-                {milestones && milestones.length === 0 && (
-                  <p className="text-xs text-amber-600 mt-1 flex items-center gap-1">
-                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
-                    </svg>
-                    No milestones defined. Go back to add milestones first.
-                  </p>
-                )}
-              </div>
 
+
+              {/* Member Selection and Dates */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Choose Member - Single Column with Automatic Team Detection */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Engineer</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Choose Member <span className="text-red-500">*</span>
+                  </label>
                   <select
                     name="CM_Engineer_ID"
-                    value={taskForms[taskForms.length - 1]?.CM_Engineer_ID || ''}
-                    onChange={(e) => handleSingleTaskFieldChange(taskForms.length - 1, e)}
-                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
+                    value={taskForms[currentTaskIndex]?.CM_Engineer_ID || ''}
+                    onChange={(e) => {
+                      const selectedUserId = e.target.value;
+                      const selectedMember = (engineersList || []).find(
+                        eng => String(eng.CM_User_ID) === String(selectedUserId)
+                      );
+                      handleSingleTaskFieldChange(currentTaskIndex, {
+                        target: { name: 'CM_Engineer_ID', value: selectedUserId }
+                      });
+                      if (selectedMember?.CM_Role_ID) {
+                        handleSingleTaskFieldChange(currentTaskIndex, {
+                          target: { name: 'CM_Role_ID', value: selectedMember.CM_Role_ID }
+                        });
+                      }
+                    }}
+                    className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 bg-white ${
+                      taskErrorsArray[currentTaskIndex]?.CM_Engineer_ID ? 'border-red-500 bg-red-50' : 'border-gray-300'
+                    }`}
                   >
-                    <option value="">Default to Project Leader</option>
-                    {(engineers || []).map((engineer) => (
-                      <option key={engineer.CM_User_ID} value={engineer.CM_User_ID}>
-                        {engineer.CM_Full_Name}
-                      </option>
+                    <option value="">-- Choose Member --</option>
+                    {Object.entries(groupedEngineers).map(([groupName, members]) => (
+                      <optgroup key={groupName} label={groupName}>
+                        {members.map((engineer) => (
+                          <option key={engineer.CM_User_ID} value={engineer.CM_User_ID}>
+                            {engineer.CM_Full_Name} ({engineer.CM_Role_Description?.trim() || 'Staff'})
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
-                  {taskErrorsArray[taskForms.length - 1]?.CM_Engineer_ID && (
+
+                  {taskErrorsArray[currentTaskIndex]?.CM_Engineer_ID && (
                     <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
                       <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
-                      {taskErrorsArray[taskForms.length - 1].CM_Engineer_ID}
+                      {taskErrorsArray[currentTaskIndex].CM_Engineer_ID}
                     </p>
+                  )}
+
+                  {/* Auto Analyzed Team Pill & Dashboard Sync Info */}
+                  {selectedMemberInfo && (
+                    <div className="mt-2 flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 animate-in fade-in duration-200">
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="text-gray-500 font-medium">Team:</span>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold text-[11px] border ${selectedMemberInfo.badgeClass}`}>
+                          <span>{selectedMemberInfo.icon}</span> {selectedMemberInfo.teamTitle}
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 font-medium whitespace-nowrap ml-1 hidden sm:inline">
+                        ⚡ {selectedMemberInfo.syncCard}
+                      </span>
+                    </div>
                   )}
                 </div>
 
@@ -666,26 +749,20 @@ export default function TaskAssignmentStep({
                   <input
                     type="date"
                     name="CM_Assign_Date"
-                    value={_toInputDate(taskForms[taskForms.length - 1]?.CM_Assign_Date) || ''}
-                    onChange={(e) => handleSingleTaskFieldChange(taskForms.length - 1, e)}
-                    // Use milestone date range if available, otherwise use project dates
-                    min={taskForms[taskForms.length - 1]?.CM_Milestone_ID
-                      ? getMilestoneDateRange(taskForms[taskForms.length - 1].CM_Milestone_ID).min
-                      : displayedProjectStart || undefined}
-                    max={taskForms[taskForms.length - 1]?.CM_Milestone_ID
-                      ? getMilestoneDateRange(taskForms[taskForms.length - 1].CM_Milestone_ID).max
-                      : displayedProjectEnd || undefined}
-                    className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[taskForms.length - 1]?.CM_Assign_Date
+                    value={_toInputDate(taskForms[currentTaskIndex]?.CM_Assign_Date) || ''}
+                    onChange={(e) => handleSingleTaskFieldChange(currentTaskIndex, e)}
+                    onClick={(e) => e.target.showPicker?.()}
+                    className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[currentTaskIndex]?.CM_Assign_Date
                       ? 'border-red-500 bg-red-50'
                       : 'border-gray-300'
                       }`}
                   />
-                  {taskErrorsArray[taskForms.length - 1]?.CM_Assign_Date && (
+                  {taskErrorsArray[currentTaskIndex]?.CM_Assign_Date && (
                     <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
                       <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
-                      {taskErrorsArray[taskForms.length - 1].CM_Assign_Date}
+                      {taskErrorsArray[currentTaskIndex].CM_Assign_Date}
                     </p>
                   )}
                 </div>
@@ -697,29 +774,21 @@ export default function TaskAssignmentStep({
                   <input
                     type="date"
                     name="CM_Due_Date"
-                    value={_toInputDate(taskForms[taskForms.length - 1]?.CM_Due_Date) || ''}
-                    onChange={(e) => handleSingleTaskFieldChange(taskForms.length - 1, e)}
-                    min={
-                      taskForms[taskForms.length - 1]?.CM_Assign_Date
-                        ? _toInputDate(taskForms[taskForms.length - 1]?.CM_Assign_Date)
-                        : taskForms[taskForms.length - 1]?.CM_Milestone_ID
-                          ? getMilestoneDateRange(taskForms[taskForms.length - 1].CM_Milestone_ID).min
-                          : displayedProjectStart || undefined
-                    }
-                    max={taskForms[taskForms.length - 1]?.CM_Milestone_ID
-                      ? getMilestoneDateRange(taskForms[taskForms.length - 1].CM_Milestone_ID).max
-                      : displayedProjectEnd || undefined}
-                    className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[taskForms.length - 1]?.CM_Due_Date
+                    value={_toInputDate(taskForms[currentTaskIndex]?.CM_Due_Date) || ''}
+                    onChange={(e) => handleSingleTaskFieldChange(currentTaskIndex, e)}
+                    onClick={(e) => e.target.showPicker?.()}
+                    min={_toInputDate(taskForms[currentTaskIndex]?.CM_Assign_Date) || undefined}
+                    className={`w-full px-3 py-2 text-sm border rounded-md focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 ${taskErrorsArray[currentTaskIndex]?.CM_Due_Date
                       ? 'border-red-500 bg-red-50'
                       : 'border-gray-300'
                       }`}
                   />
-                  {taskErrorsArray[taskForms.length - 1]?.CM_Due_Date && (
+                  {taskErrorsArray[currentTaskIndex]?.CM_Due_Date && (
                     <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
                       <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zm-1 9a1 1 0 00-1 1v3a1 1 0 102 0v-3a1 1 0 00-1-1z" clipRule="evenodd" />
                       </svg>
-                      {taskErrorsArray[taskForms.length - 1].CM_Due_Date}
+                      {taskErrorsArray[currentTaskIndex].CM_Due_Date}
                     </p>
                   )}
                 </div>
@@ -737,7 +806,7 @@ export default function TaskAssignmentStep({
                     if (file) {
                       const reader = new FileReader();
                       reader.onloadend = () => {
-                        handleSingleTaskFieldChange(taskForms.length - 1, {
+                        handleSingleTaskFieldChange(currentTaskIndex, {
                           target: {
                             name: "CM_Image_URL",
                             value: reader.result,
@@ -749,17 +818,17 @@ export default function TaskAssignmentStep({
                   }}
                   className="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
                 />
-                {taskForms[taskForms.length - 1]?.CM_Image_URL && (
+                {taskForms[currentTaskIndex]?.CM_Image_URL && (
                   <div className="mt-2 relative inline-block">
                     <img
-                      src={taskForms[taskForms.length - 1].CM_Image_URL}
+                      src={taskForms[currentTaskIndex].CM_Image_URL}
                       alt="Task preview"
                       className="h-20 w-auto rounded border border-gray-300 shadow-sm"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        handleSingleTaskFieldChange(taskForms.length - 1, {
+                        handleSingleTaskFieldChange(currentTaskIndex, {
                           target: {
                             name: "CM_Image_URL",
                             value: "",
@@ -774,14 +843,14 @@ export default function TaskAssignmentStep({
                 )}
               </div>
 
-              {taskMessagesArray[taskForms.length - 1] && (
+              {taskMessagesArray[currentTaskIndex] && (
                 <div
-                  className={`mt-3 p-2 rounded-md text-sm ${taskMessagesArray[taskForms.length - 1].includes('✅')
+                  className={`mt-3 p-2 rounded-md text-sm ${taskMessagesArray[currentTaskIndex].includes('✅')
                     ? 'bg-green-50 text-green-700 border border-green-200'
                     : 'bg-red-50 text-red-700 border border-red-200'
                     }`}
                 >
-                  {taskMessagesArray[taskForms.length - 1]}
+                  {taskMessagesArray[currentTaskIndex]}
                 </div>
               )}
             </div>
@@ -790,7 +859,7 @@ export default function TaskAssignmentStep({
               <div className="flex flex-col sm:flex-row gap-2">
                 <button
                   type="button"
-                  onClick={() => setActiveStep(3)}
+                  onClick={() => setActiveStep(2)}
                   className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 transition text-sm font-medium"
                 >
                   Previous
@@ -859,7 +928,7 @@ export default function TaskAssignmentStep({
               <div className="grid grid-cols-5 bg-gray-50 border-b border-gray-300 text-xs font-semibold text-gray-700">
                 <div className="p-3 border-r border-gray-300">Task Name</div>
                 <div className="p-3 border-r border-gray-300">Milestone</div>
-                <div className="p-3 border-r border-gray-300">Engineer</div>
+                <div className="p-3 border-r border-gray-300">Member</div>
                 <div className="p-3 border-r border-gray-300">Dates</div>
                 <div className="p-3">Actions</div>
               </div>
@@ -888,10 +957,10 @@ export default function TaskAssignmentStep({
                     {getMilestoneName(task.CM_Milestone_ID)}
                   </div>
 
-                  {/* Engineer Cell */}
+                  {/* Member Cell */}
                   <div className="p-3 border-r border-gray-200 text-sm text-black truncate">
                     {task.CM_Engineer_ID
-                      ? engineers.find(e => String(e.CM_User_ID) === String(task.CM_Engineer_ID))
+                      ? (engineersList || []).find(e => String(e.CM_User_ID) === String(task.CM_Engineer_ID))
                         ?.CM_Full_Name || "—"
                       : "Leader"}
                   </div>
@@ -911,13 +980,13 @@ export default function TaskAssignmentStep({
                     )}
 
                     <button
+                      type="button"
                       onClick={() => {
-                        const taskToEdit = { ...taskForms[idx] };
-                        removeTaskRow(idx);
-                        setTaskForms(prev => [...prev.slice(0, -1), taskToEdit]);
+                        setEditingIndex(idx);
+                        window.scrollTo({ top: 350, behavior: 'smooth' });
                       }}
-                      className="text-blue-600 hover:bg-blue-100 p-1.5 rounded"
-                      title="Edit"
+                      className={`p-1.5 rounded transition ${editingIndex === idx ? 'bg-blue-600 text-white' : 'text-blue-600 hover:bg-blue-100'}`}
+                      title="Edit Task"
                     >
                       ✏️
                     </button>

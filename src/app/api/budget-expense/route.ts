@@ -16,10 +16,8 @@ export async function GET() {
             p.CM_Planned_Start_Date,
             p.CM_Planned_End_Date,
 
-            /* Material Cost */
-            (SELECT IFNULL(SUM(pp.CM_Total_Price), 0) 
-            FROM ccms_project_products pp 
-            WHERE pp.CM_Project_ID = p.CM_Project_ID) AS Total_Material_Cost,
+            /* Material Cost removed */
+            0 AS Total_Material_Cost,
 
             /* Labor Cost */
             (SELECT IFNULL(SUM(
@@ -50,12 +48,8 @@ export async function GET() {
             WHERE t.CM_Project_ID = p.CM_Project_ID
             ) AS Total_Transport_Cost,
 
-            /* Actual Cost = Material + Labor + Transport */
+            /* Actual Cost = Labor + Transport */
             (
-                (SELECT IFNULL(SUM(pp.CM_Total_Price), 0) 
-                FROM ccms_project_products pp 
-                WHERE pp.CM_Project_ID = p.CM_Project_ID)
-                +
                 (SELECT IFNULL(SUM(
                     CASE 
                         WHEN l.CM_Wage_Type = 'PerHour' THEN a.CM_Total_Working_Hours * l.CM_Wage_Amount
@@ -87,10 +81,6 @@ export async function GET() {
             (
                 p.CM_Estimated_Cost -
                 (
-                    (SELECT IFNULL(SUM(pp.CM_Total_Price), 0) 
-                    FROM ccms_project_products pp 
-                    WHERE pp.CM_Project_ID = p.CM_Project_ID)
-                    +
                     (SELECT IFNULL(SUM(
                         CASE 
                             WHEN l.CM_Wage_Type = 'PerHour' THEN a.CM_Total_Working_Hours * l.CM_Wage_Amount

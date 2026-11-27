@@ -3,13 +3,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import getDb from '@/app/utils/db';
 
 export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-    const { id } = await context.params; // ✅ await params
+    const { id } = await context.params;
     const milestoneId = id;
 
     const db = await getDb();
 
     try {
-        const [rows] = await db.query(
+        const [rows]: any = await db.query(
             `WITH milestone_info AS (
                 SELECT 
                     CM_Milestone_ID,
@@ -75,19 +75,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
                     ON ad.CM_Labor_ID = l.CM_Labor_Type_ID
                 GROUP BY ad.CM_Project_ID
             ),
-            material_cost_data AS (
-                SELECT 
-                    ppu.CM_Project_ID,
-                    SUM(ppu.CM_Used_Quantity * pp.CM_Unit_Price) AS total_material_cost
-                FROM ccms_project_product_updates ppu
-                JOIN ccms_project_products pp 
-                ON ppu.CM_Product_ID = pp.CM_Product_ID
-                AND ppu.CM_Project_ID = pp.CM_Project_ID
-                WHERE ppu.CM_Milestone_ID = ?
-                GROUP BY ppu.CM_Project_ID
-            ),
-
-            -- 🚚 NEW: TRANSPORT COST
+            -- 🚚 TRANSPORT COST
             transport_cost_data AS (
                 SELECT 
                     t.CM_Project_ID,
@@ -106,12 +94,11 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
                 ts.total_tasks,
                 ts.completed_tasks,
                 COALESCE(lc.total_labor_cost,0) AS total_labor_cost,
-                COALESCE(mc.total_material_cost,0) AS total_material_cost,
+                0 AS total_material_cost,
                 COALESCE(tc.total_transport_cost,0) AS total_transport_cost,
                 
-                -- 👇 TOTAL = LABOR + MATERIAL + TRANSPORT
+                -- TOTAL = LABOR + TRANSPORT
                 COALESCE(lc.total_labor_cost,0)
-                + COALESCE(mc.total_material_cost,0)
                 + COALESCE(tc.total_transport_cost,0) AS total_project_cost
 
             FROM milestone_info m
@@ -119,15 +106,43 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
                 ON m.CM_Milestone_ID = ts.CM_Milestone_ID
             LEFT JOIN labor_cost_data lc 
                 ON m.CM_Project_ID = lc.CM_Project_ID
-            LEFT JOIN material_cost_data mc 
-                ON m.CM_Project_ID = mc.CM_Project_ID
             LEFT JOIN transport_cost_data tc
                 ON m.CM_Project_ID = tc.CM_Project_ID
       `,
-            [milestoneId, milestoneId, milestoneId, milestoneId]
+            [milestoneId, milestoneId, milestoneId]
         );
 
-        const res = NextResponse.json({ success: true, data: rows[0] || {} });
+        // Fetch task list for this milestone
+        const [tasks]: any = await db.query(
+            `SELECT 
+                t.CM_Task_ID,
+                t.CM_Task_Name,
+                t.CM_Assign_Date,
+                t.CM_Due_Date,
+                t.CM_Engineer_ID,
+                u.CM_Full_Name AS Engineer_Name,
+                r.CM_Role_Description,
+                COALESCE(tu_latest.CM_Status, 'Not Started') AS CM_Status
+            FROM ccms_task_master t
+            LEFT JOIN ccms_users u ON t.CM_Engineer_ID = u.CM_User_ID
+            LEFT JOIN ccms_roles_master r ON u.CM_Role_ID = r.CM_Role_ID
+            LEFT JOIN (
+                SELECT tu.CM_Task_ID, SUBSTRING_INDEX(GROUP_CONCAT(tu.CM_Status ORDER BY tu.CM_Update_Date DESC), ',', 1) AS CM_Status
+                FROM ccms_task_update tu
+                GROUP BY tu.CM_Task_ID
+            ) tu_latest ON t.CM_Task_ID = tu_latest.CM_Task_ID
+            WHERE t.CM_Milestone_ID = ?
+            ORDER BY t.CM_Assign_Date DESC`,
+            [milestoneId]
+        );
+
+        const milestoneData = rows[0] || {};
+        milestoneData.tasks = Array.isArray(tasks) ? tasks : [];
+        if (milestoneData.total_tasks == null) {
+            milestoneData.total_tasks = milestoneData.tasks.length;
+        }
+
+        const res = NextResponse.json({ success: true, data: milestoneData });
         res.headers.set('Cache-Control', 'no-store');
         return res;
     } catch (error: any) {

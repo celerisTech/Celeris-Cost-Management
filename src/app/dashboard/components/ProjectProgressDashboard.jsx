@@ -102,7 +102,7 @@ export default function ProjectProgressDashboard() {
   };
 
   const handleProjectClick = (projectId) => {
-    router.push(`/projectlinking/${projectId}`);
+    router.push(`/projects?projectId=${encodeURIComponent(projectId)}`);
   };
 
   // Filter projects based on showCompleted state
@@ -454,9 +454,9 @@ export default function ProjectProgressDashboard() {
                         className="mt-4 w-full bg-blue-600 text-white rounded-lg py-2 text-sm font-medium hover:bg-blue-700 transition-colors"
                         onClick={() => {
                           if (isMobile) {
-                            setHoveredProject(p.projectId); // open modal
+                            setHoveredProject(null); handleProjectClick(project.projectId);
                           } else {
-                            handleProjectClick(p.projectId);
+                            handleProjectClick(project.projectId);
                           }
                         }}
                       >

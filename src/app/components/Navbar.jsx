@@ -21,7 +21,6 @@ const Navbar = () => {
   const [userPrivileges, setUserPrivileges] = useState([]);
   const [loadingPrivileges, setLoadingPrivileges] = useState(true);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [pendingCount, setPendingCount] = useState(0);
 
   // Derive company info
   const companyName =
@@ -57,6 +56,9 @@ const Navbar = () => {
       try {
         setLoadingPrivileges(true);
         const response = await fetch(`/api/user-privileges?userId=${encodeURIComponent(userId)}&roleId=${encodeURIComponent(roleId)}`);
+        if (!response.ok) return;
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) return;
         const data = await response.json();
 
         if (data.success) {
@@ -88,6 +90,9 @@ const Navbar = () => {
         const response = await fetch(`/api/notifications/count?user_id=${encodeURIComponent(UserId)}`, {
           cache: "no-store",
         });
+        if (!response.ok) return;
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) return;
         const data = await response.json();
 
         if (data.success) {
@@ -100,42 +105,10 @@ const Navbar = () => {
     };
 
     fetchNotifications();
-    intervalId = setInterval(fetchNotifications, 10000); // refresh every 10 sec
+    intervalId = setInterval(fetchNotifications, 30000); // refresh every 30 sec
 
     return () => clearInterval(intervalId);
   }, [user?.CM_User_ID, user?.id, user?.user_id, setNotifications]);
-
-  useEffect(() => {
-    let intervalId;
-
-    const fetchPendingProducts = async () => {
-      try {
-        const response = await fetch("/api/product-requests/count", {
-          cache: "no-store",
-        });
-        if (!response.ok) return;
-        const text = await response.text();
-        if (!text) return;
-        let data;
-        try {
-          data = JSON.parse(text);
-        } catch (e) {
-          return;
-        }
-        if (data && data.success) {
-          setPendingCount(data.pendingCount || 0);
-        }
-      } catch (error) {
-        // Silently ignore network errors during dev server hot reloads
-        // to prevent the Next.js error overlay from popping up.
-      }
-    };
-
-    fetchPendingProducts();
-    intervalId = setInterval(fetchPendingProducts, 10000); // every 10 sec
-
-    return () => clearInterval(intervalId);
-  }, []);
 
   // Prevent body scroll on mobile drawer
   useEffect(() => {
@@ -179,7 +152,6 @@ const Navbar = () => {
         isSidebarOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         notificationsCount={unreadCount}
-        pendingCount={pendingCount} // ✅ new prop
       />
 
       <Sidebar
@@ -190,7 +162,6 @@ const Navbar = () => {
         companyInitials={companyInitials}
         pathname={pathname}
         notificationsCount={unreadCount}
-        pendingCount={pendingCount} // ✅ new prop
         isUserMenuOpen={isUserMenuOpen}
         setIsUserMenuOpen={setIsUserMenuOpen}
         onSignOut={handleLogout}
@@ -203,7 +174,7 @@ const Navbar = () => {
           type="button"
           aria-label="Close menu overlay"
           onClick={() => setIsSidebarOpen(false)}
-          className="md:hidden fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px]"
+          className="md:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-300"
         />
       )}
 

@@ -24,6 +24,8 @@ export default function Milestones({
   handleMilestoneChange,
   handleAddMilestone,
   milestonesLoading,
+  projectTasks = [],
+  engineers = [],
   isEditingMilestone,
   setIsEditingMilestone,
   editMilestone,
@@ -113,24 +115,6 @@ export default function Milestones({
     }
   };
 
-  // Helper function for status badge styling
-  const getStatusStyle = (status) => {
-    switch (status) {
-      case 'Completed':
-        return 'bg-green-100 text-green-800';
-      case 'In Progress':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'Not Started':
-        return 'bg-gray-200 text-gray-800';
-      case 'On Hold':
-        return 'bg-orange-100 text-orange-800';
-      case 'Cancelled':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-gray-200 text-gray-800';
-    }
-  };
-
   return (
     <div className="bg-white rounded-lg sm:rounded-xl shadow-sm">
       <div className="p-4 sm:p-6 border-b border-gray-200">
@@ -140,7 +124,7 @@ export default function Milestones({
           </h2>
           <button
             onClick={() => setIsAddingMilestone(!isAddingMilestone)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto text-sm sm:text-base"
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto text-sm sm:text-base font-semibold shadow-sm"
           >
             {isAddingMilestone ? 'Cancel' : 'Add Milestone'}
           </button>
@@ -212,7 +196,13 @@ export default function Milestones({
                     type="date"
                     name="CM_Planned_Start_Date"
                     value={ensureString(newMilestone?.CM_Planned_Start_Date)}
-                    onChange={handleMilestoneChange}
+                    onChange={(e) => {
+                      handleMilestoneChange(e);
+                      const newStart = e.target.value;
+                      if (newStart && newMilestone?.CM_Planned_End_Date && newMilestone.CM_Planned_End_Date < newStart) {
+                        handleMilestoneChange({ target: { name: 'CM_Planned_End_Date', value: newStart } });
+                      }
+                    }}
                     className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
                   />
                 </div>
@@ -226,10 +216,18 @@ export default function Milestones({
                   <input
                     type="date"
                     name="CM_Planned_End_Date"
+                    min={ensureString(newMilestone?.CM_Planned_Start_Date) || undefined}
                     value={ensureString(newMilestone?.CM_Planned_End_Date)}
                     onChange={handleMilestoneChange}
-                    className="w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none"
+                    className={`w-full p-3 border rounded-lg focus:ring-2 focus:ring-black outline-none ${
+                      newMilestone?.CM_Planned_Start_Date && newMilestone?.CM_Planned_End_Date && newMilestone.CM_Planned_End_Date < newMilestone.CM_Planned_Start_Date
+                        ? 'border-red-500 bg-red-50'
+                        : ''
+                    }`}
                   />
+                  {newMilestone?.CM_Planned_Start_Date && newMilestone?.CM_Planned_End_Date && newMilestone.CM_Planned_End_Date < newMilestone.CM_Planned_Start_Date && (
+                    <p className="text-xs text-red-600 mt-1 font-medium">⚠️ End Date cannot be earlier than Start Date</p>
+                  )}
                 </div>
               </div>
 
@@ -302,7 +300,13 @@ export default function Milestones({
                           type="date"
                           name="CM_Planned_Start_Date"
                           value={toDateInputValue(editMilestone?.CM_Planned_Start_Date)}
-                          onChange={handleEditMilestoneChange}
+                          onChange={(e) => {
+                            handleEditMilestoneChange(e);
+                            const newStart = e.target.value;
+                            if (newStart && editMilestone?.CM_Planned_End_Date && toDateInputValue(editMilestone.CM_Planned_End_Date) < newStart) {
+                              handleEditMilestoneChange({ target: { name: 'CM_Planned_End_Date', value: newStart } });
+                            }
+                          }}
                           className="w-full p-1.5 border rounded-lg text-xs text-black"
                         />
                       </div>
@@ -311,6 +315,7 @@ export default function Milestones({
                         <input
                           type="date"
                           name="CM_Planned_End_Date"
+                          min={toDateInputValue(editMilestone?.CM_Planned_Start_Date) || undefined}
                           value={toDateInputValue(editMilestone?.CM_Planned_End_Date)}
                           onChange={handleEditMilestoneChange}
                           className="w-full p-1.5 border rounded-lg text-xs text-black"
@@ -390,32 +395,68 @@ export default function Milestones({
                     </div>
 
                     {/* Milestone Details Panel on Mobile */}
-                    {selectedMilestone === milestone.CM_Milestone_ID && (
+                    {selectedMilestone === milestone.CM_Milestone_ID && (() => {
+                      const milestoneTasks = (milestoneData?.tasks && milestoneData.tasks.length > 0)
+                        ? milestoneData.tasks
+                        : (projectTasks || []).filter(t => String(t.CM_Milestone_ID) === String(milestone.CM_Milestone_ID)).map(t => {
+                            const eng = (engineers || []).find(e => String(e.CM_User_ID) === String(t.CM_Engineer_ID));
+                            return {
+                              ...t,
+                              Engineer_Name: eng?.CM_Full_Name || t.Engineer_Name || 'Unassigned',
+                              CM_Role_Description: eng?.CM_Role_Description || ''
+                            };
+                          });
+                      const totalCount = milestoneTasks.length > 0 ? milestoneTasks.length : (milestoneData?.total_tasks || 0);
+                      const completedCount = milestoneTasks.length > 0 
+                        ? milestoneTasks.filter(t => t.CM_Status === 'Completed').length 
+                        : (milestoneData?.completed_tasks || 0);
+
+                      return (
                       <div className="mt-3 pt-3 border-t border-gray-200 text-xs text-black" onClick={(e) => e.stopPropagation()}>
                         {milestoneLoading ? (
                           <div className="flex items-center justify-center py-4 text-gray-500">
-                            <Loader2 className="animate-spin mr-2 h-4 w-4" /> Loading details...
+                            <Loader2 className="animate-spin mr-2 h-4 w-4 text-blue-600" /> Loading details...
                           </div>
                         ) : milestoneData ? (
-                          <div className="space-y-2 bg-gray-50 p-2.5 rounded-lg border border-gray-200">
-                            <div className="flex justify-between">
-                              <span className="text-gray-500 font-medium">Tasks:</span>
-                              <span className="font-semibold">{milestoneData.completed_tasks || 0} / {milestoneData.total_tasks || 0}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-gray-500 font-medium">Labour Cost:</span>
-                              <span className="font-semibold">{formatCurrency(milestoneData.total_labor_cost)}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-gray-500 font-medium">Total Cost:</span>
-                              <span className="font-semibold text-blue-700">{formatCurrency(milestoneData.total_project_cost)}</span>
+                          <div className="space-y-3">
+                            {/* Mobile Tasks List */}
+                            <div className="bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                              <h5 className="font-bold text-gray-800 text-xs mb-2 flex items-center justify-between">
+                                <span>📋 Milestone Tasks</span>
+                                <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-bold">
+                                  {milestoneTasks.length}
+                                </span>
+                              </h5>
+                              {milestoneTasks.length > 0 ? (
+                                <div className="space-y-2">
+                                  {milestoneTasks.map((t, idx) => (
+                                    <div key={t.CM_Task_ID || idx} className="p-2 bg-white rounded border border-gray-200 space-y-1">
+                                      <div className="font-bold text-gray-900">{t.CM_Task_Name}</div>
+                                      <div className="flex justify-between items-center text-[11px] text-gray-600">
+                                        <span>Assigned: <strong>{t.Engineer_Name || 'Unassigned'}</strong></span>
+                                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                          t.CM_Status === 'Completed' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                                        }`}>
+                                          {t.CM_Status || 'Not Started'}
+                                        </span>
+                                      </div>
+                                      <div className="text-[10px] text-gray-400">
+                                        Due: {formatDate(t.CM_Due_Date)}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-gray-400 text-center py-2 text-[11px] italic">No tasks assigned to this milestone yet</p>
+                              )}
                             </div>
                           </div>
                         ) : (
                           <div className="text-gray-400 text-center py-2">No extra data available</div>
                         )}
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -445,7 +486,7 @@ export default function Milestones({
                 {milestones.map((milestone) => (
                   <React.Fragment key={milestone.CM_Milestone_ID}>
                     <tr
-                      className={`hover:bg-gray-50 cursor-pointer ${selectedMilestone === milestone.CM_Milestone_ID ? 'bg-blue-50' : ''}`}
+                      className={`hover:bg-gray-50 cursor-pointer ${selectedMilestone === milestone.CM_Milestone_ID ? 'bg-blue-50/60' : ''}`}
                       onClick={() => !isEditingMilestone && handleMilestoneSelect(milestone.CM_Milestone_ID)}
                     >
                       {/* Milestone Name */}
@@ -491,7 +532,13 @@ export default function Milestones({
                             type="date"
                             name="CM_Planned_Start_Date"
                             value={toDateInputValue(editMilestone?.CM_Planned_Start_Date)}
-                            onChange={handleEditMilestoneChange}
+                            onChange={(e) => {
+                              handleEditMilestoneChange(e);
+                              const newStart = e.target.value;
+                              if (newStart && editMilestone?.CM_Planned_End_Date && toDateInputValue(editMilestone.CM_Planned_End_Date) < newStart) {
+                                handleEditMilestoneChange({ target: { name: 'CM_Planned_End_Date', value: newStart } });
+                              }
+                            }}
                             className="w-full p-1 border rounded text-sm"
                             onClick={(e) => e.stopPropagation()}
                           />
@@ -508,6 +555,7 @@ export default function Milestones({
                           <input
                             type="date"
                             name="CM_Planned_End_Date"
+                            min={toDateInputValue(editMilestone?.CM_Planned_Start_Date) || undefined}
                             value={toDateInputValue(editMilestone?.CM_Planned_End_Date)}
                             onChange={handleEditMilestoneChange}
                             className="w-full p-1 border rounded text-sm"
@@ -575,44 +623,104 @@ export default function Milestones({
                     </tr>
 
                     {/* Milestone Details Panel - Shows when milestone is selected */}
-                    {selectedMilestone === milestone.CM_Milestone_ID && (
+                    {selectedMilestone === milestone.CM_Milestone_ID && (() => {
+                      const milestoneTasks = (milestoneData?.tasks && milestoneData.tasks.length > 0)
+                        ? milestoneData.tasks
+                        : (projectTasks || []).filter(t => String(t.CM_Milestone_ID) === String(milestone.CM_Milestone_ID)).map(t => {
+                            const eng = (engineers || []).find(e => String(e.CM_User_ID) === String(t.CM_Engineer_ID));
+                            return {
+                              ...t,
+                              Engineer_Name: eng?.CM_Full_Name || t.Engineer_Name || 'Unassigned',
+                              CM_Role_Description: eng?.CM_Role_Description || ''
+                            };
+                          });
+                      const totalCount = milestoneTasks.length > 0 ? milestoneTasks.length : (milestoneData?.total_tasks || 0);
+                      const completedCount = milestoneTasks.length > 0 
+                        ? milestoneTasks.filter(t => t.CM_Status === 'Completed').length 
+                        : (milestoneData?.completed_tasks || 0);
+
+                      return (
                       <tr>
                         <td colSpan="4" className="p-0">
-                          <div className="bg-gray-50 border-t border-b border-gray-200 p-4">
+                          <div className="bg-gray-50 border-t border-b border-gray-200 p-4 sm:p-5">
                             {milestoneLoading ? (
                               <div className="flex justify-center items-center p-8 text-gray-600">
-                                <Loader2 className="animate-spin mr-2 h-5 w-5" /> Loading milestone details...
+                                <Loader2 className="animate-spin mr-2 h-5 w-5 text-blue-600" /> Loading milestone details...
                               </div>
                             ) : milestoneData ? (
-                              <div className="grid md:grid-cols-2 gap-6">
-                                {/* Dates and Progress */}
-                                <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
-                                  <h3 className="text-md font-semibold mb-3 text-gray-700">Dates & Progress</h3>
-                                  <div className="space-y-2 text-sm text-gray-600">
-                                    <p>
-                                      <span className="inline-block w-20 font-medium">Planned:</span>
-                                      {formatDate(milestoneData.CM_Planned_Start_Date)} → {formatDate(milestoneData.CM_Planned_End_Date)}
-                                    </p>
-                                    <p>
-                                      <span className="inline-block w-20 font-medium">Tasks:</span>
-                                      {milestoneData.completed_tasks || 0} / {milestoneData.total_tasks || 0}
-                                    </p>
+                              <div className="space-y-4">
+                                {/* Milestone Tasks Section */}
+                                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+                                  <div className="flex items-center justify-between mb-3 border-b border-gray-100 pb-2">
+                                    <h4 className="text-sm font-bold text-gray-800 flex items-center gap-2">
+                                      <span>📋</span> Tasks for this Milestone
+                                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                                        {milestoneTasks.length} {milestoneTasks.length === 1 ? 'Task' : 'Tasks'}
+                                      </span>
+                                    </h4>
                                   </div>
-                                </div>
 
-                                {/* Cost Summary */}
-                                <div className="bg-white rounded-lg shadow p-4 border border-gray-100">
-                                  <h3 className="text-md font-semibold mb-3 text-gray-700">Cost Summary</h3>
-                                  <div className="space-y-2 text-sm text-gray-600">
-                                    <p>
-                                      <span className="inline-block w-28 font-medium">Total Labour:</span>
-                                      {formatCurrency(milestoneData.total_labor_cost)}
-                                    </p>
-                                    <p>
-                                      <span className="inline-block w-28 font-medium">Total Cost:</span>
-                                      {formatCurrency(milestoneData.total_project_cost)}
-                                    </p>
-                                  </div>
+                                  {milestoneTasks.length > 0 ? (
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full divide-y divide-gray-200 text-left text-xs">
+                                        <thead className="bg-gray-50">
+                                          <tr>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider w-10 text-center">#</th>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider">Task Name</th>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider">Assigned Member</th>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider">Assign Date</th>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider">Due Date</th>
+                                            <th className="px-3 py-2 text-gray-500 font-bold uppercase tracking-wider text-center">Status</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100 bg-white">
+                                          {milestoneTasks.map((t, idx) => (
+                                            <tr key={t.CM_Task_ID || idx} className="hover:bg-slate-50 transition-colors">
+                                              <td className="px-3 py-2.5 text-center font-medium text-gray-400">{idx + 1}</td>
+                                              <td className="px-3 py-2.5 font-bold text-gray-900 max-w-[220px]">
+                                                <span className="break-words">{t.CM_Task_Name}</span>
+                                              </td>
+                                              <td className="px-3 py-2.5">
+                                                <div className="flex flex-col">
+                                                  <span className="font-semibold text-gray-800">
+                                                    {t.Engineer_Name || 'Unassigned'}
+                                                  </span>
+                                                  {t.CM_Role_Description && (
+                                                    <span className="text-[10px] text-blue-600 font-medium">
+                                                      {t.CM_Role_Description}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </td>
+                                              <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">
+                                                {formatDate(t.CM_Assign_Date)}
+                                              </td>
+                                              <td className="px-3 py-2.5 text-gray-600 whitespace-nowrap">
+                                                {formatDate(t.CM_Due_Date)}
+                                              </td>
+                                              <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                  t.CM_Status === 'Completed'
+                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                    : t.CM_Status === 'In Progress'
+                                                    ? 'bg-blue-100 text-blue-800'
+                                                    : t.CM_Status === 'On Hold'
+                                                    ? 'bg-amber-100 text-amber-800'
+                                                    : 'bg-gray-100 text-gray-700'
+                                                }`}>
+                                                  {t.CM_Status || 'Not Started'}
+                                                </span>
+                                              </td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  ) : (
+                                    <div className="py-5 text-center text-gray-400 text-xs italic bg-gray-50/60 rounded-lg border border-dashed border-gray-200">
+                                      No tasks assigned to this milestone yet. When tasks are assigned to this milestone, they will appear here with member details.
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ) : (
@@ -621,7 +729,8 @@ export default function Milestones({
                           </div>
                         </td>
                       </tr>
-                    )}
+                      );
+                    })()}
                   </React.Fragment>
                 ))}
               </tbody>

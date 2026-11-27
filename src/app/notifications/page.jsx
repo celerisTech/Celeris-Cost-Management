@@ -198,7 +198,7 @@ export default function NotificationsPage() {
 
   if (!user) {
     return (
-      <div className="h-screen bg-gradient-to-br from-gray-50 to-gray-100">
+      <div className="h-screen bg-[#fffcf7]">
         <Navbar />
         <div className="flex items-center justify-center min-h-[calc(100vh-64px)]">
           <div className="text-center space-y-4">
@@ -211,10 +211,10 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="flex  h-screen bg-white text-black">
+    <div className="flex h-screen bg-[#fffcf7] text-black">
       <Navbar />
 
-      <div className="h-screen overflow-y-auto bg-white py-4 sm:py-8 flex-1 p-2 sm:p-4">
+      <div className="h-screen overflow-y-auto bg-[#fffcf7] py-4 sm:py-8 flex-1 p-2 sm:p-4">
         {/* Header */}
         <div className="mb-8">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">

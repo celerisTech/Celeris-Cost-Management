@@ -35,15 +35,12 @@ const CustomerStep = ({
     CM_Customer_Name: "Customer Name",
     CM_Email: "Email Address",
     CM_Phone_Number: "Phone Number",
-    CM_Alternate_Phone: "Alternate Phone",
     CM_Address: "Address",
     CM_District: "District",
     CM_State: "State",
     CM_Country: "Country",
     CM_Postal_Code: "Postal Code",
     CM_Location: "Town",
-    CM_GST_Number: "GST Number",
-    CM_PAN_Number: "PAN Number",
     CM_Payment_Terms: "Payment Terms",
     CM_Is_Active: "Status",
     CM_Create_Limit: "Credit Limit"
@@ -69,48 +66,40 @@ const CustomerStep = ({
     let error = "";
     const val = value === undefined || value === null ? "" : String(value).trim();
 
+    // Mandatory fields check: Customer Name, Phone Number (Mobile), Email Address, Billing Address
+    const mandatoryFields = ["CM_Customer_Name", "CM_Phone_Number", "CM_Email", "CM_Address"];
+    if (mandatoryFields.includes(name)) {
+      if (!val) {
+        switch (name) {
+          case "CM_Customer_Name":
+            return "Customer Name is required";
+          case "CM_Phone_Number":
+            return "Mobile number is required";
+          case "CM_Email":
+            return "Email address is required";
+          case "CM_Address":
+            return "Billing address is required";
+          default:
+            return "This field is required";
+        }
+      }
+    } else {
+      // Optional fields: if empty, no error
+      if (!val) return "";
+    }
+
     switch (name) {
       case "CM_Customer_Name":
-        if (!val) error = "Customer name is required";
-        else if (val.length < 2) error = "At least 2 characters required";
+        if (val.length < 2) error = "At least 2 characters required";
         break;
       case "CM_Email":
-        if (!val) error = "Email is required";
-        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) error = "Invalid email format";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) error = "Invalid email format";
         break;
       case "CM_Phone_Number":
-        if (!val) error = "Phone number is required";
-        else if (!/^[0-9]{10}$/.test(val)) error = "Must be a 10-digit number";
-        break;
-      case "CM_PAN_Number":
-        if (!val) error = "PAN number is required";
-        else if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(val)) error = "Invalid PAN format";
-        break;
-      case "CM_GST_Number":
-        if (val && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val))
-          error = "Invalid GST format";
+        if (!/^[0-9]{10}$/.test(val)) error = "Must be a 10-digit mobile number";
         break;
       case "CM_Postal_Code":
-        if (!val) error = "Postal code is required";
-        else if (!/^[1-9][0-9]{5}$/.test(val)) error = "Invalid postal code";
-        break;
-      case "CM_Payment_Terms":
-        if (!val) error = "Payment terms are required";
-        break;
-      case "CM_Address":
-        if (!val) error = "Address is required";
-        break;
-      case "CM_District":
-        if (!val) error = "District is required";
-        break;
-      case "CM_State":
-        if (!val) error = "State is required";
-        break;
-      case "CM_Country":
-        if (!val) error = "Country is required";
-        break;
-      case "CM_Location":
-        if (!val) error = "Town is required";
+        if (!/^[1-9][0-9]{5}$/.test(val)) error = "Invalid postal code";
         break;
       default:
         break;
@@ -126,8 +115,6 @@ const CustomerStep = ({
       formattedValue = formatTitleCase(value);
     } else if (name === "CM_Address") {
       formattedValue = formatSentenceCase(value);
-    } else if (name === "CM_GST_Number" || name === "CM_PAN_Number") {
-      formattedValue = value.toUpperCase();
     }
 
     setCustomerFormData((prev) => ({ ...prev, [name]: formattedValue }));
@@ -145,17 +132,15 @@ const CustomerStep = ({
   };
 
   const validateCustomerForm = () => {
-    const requiredFields = [
-      "CM_Customer_Name", "CM_Email", "CM_Phone_Number",
-      "CM_Address", "CM_District", "CM_State",
-      "CM_Country", "CM_Postal_Code", "CM_Location",
-      "CM_PAN_Number", "CM_Payment_Terms"
+    // Only Name, Phone, Email, and Address are mandatory (plus postal code format if provided)
+    const fieldsToCheck = [
+      "CM_Customer_Name", "CM_Phone_Number", "CM_Email", "CM_Address", "CM_Postal_Code"
     ];
 
     const newErrors = {};
     let isValid = true;
 
-    requiredFields.forEach(field => {
+    fieldsToCheck.forEach(field => {
       const value = customerFormData[field] ?? "";
       const error = validateCustomerField(field, value);
       if (error) {
@@ -170,12 +155,18 @@ const CustomerStep = ({
 
   const handleCustomerSubmit = async (e) => {
     e.preventDefault();
-    const allTouched = {};
+    const allTouched = {
+      CM_Customer_Name: true,
+      CM_Phone_Number: true,
+      CM_Email: true,
+      CM_Address: true,
+      CM_Postal_Code: true
+    };
     Object.keys(customerFormData).forEach((k) => (allTouched[k] = true));
     setCustomerTouched(allTouched);
 
     if (!validateCustomerForm()) {
-      setCustomerMessage("❌ Please fix the errors in the form.");
+      setCustomerMessage("❌ Please fill in all mandatory fields (Customer Name, Mobile number, Email, Address).");
       return;
     }
 
@@ -190,7 +181,10 @@ const CustomerStep = ({
       const res = await fetch(url, {
         method: method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(customerFormData),
+        body: JSON.stringify({
+        ...customerFormData,
+        CM_Customer_Name: customerFormData.CM_Customer_Name?.trim() || "Customer",
+      }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -208,7 +202,11 @@ const CustomerStep = ({
         return;
       }
 
-      const saved = { ...customerFormData, CM_Customer_ID: customerId };
+      const saved = {
+        ...customerFormData,
+        CM_Customer_Name: customerFormData.CM_Customer_Name?.trim() || "Customer",
+        CM_Customer_ID: customerId
+      };
       setCustomerFormData(saved);
       setSavedCustomer(saved);
 
@@ -289,15 +287,12 @@ const CustomerStep = ({
       CM_Customer_Name: "",
       CM_Email: "",
       CM_Phone_Number: "",
-      CM_Alternate_Phone: "",
       CM_Address: "",
       CM_District: "",
       CM_State: "",
       CM_Country: "India",
       CM_Postal_Code: "",
       CM_Location: "",
-      CM_GST_Number: "",
-      CM_PAN_Number: "",
       CM_Payment_Terms: "",
       CM_Is_Active: "Active",
       CM_Create_Limit: "",
@@ -372,7 +367,7 @@ const CustomerStep = ({
             <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Customer Name */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Customer Name <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Customer Name <span className="text-red-500 font-bold">*</span></label>
                 <input
                   type="text"
                   name="CM_Customer_Name"
@@ -391,7 +386,7 @@ const CustomerStep = ({
 
               {/* Email */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Email Address <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Email Address <span className="text-red-500 font-bold">*</span></label>
                 <input
                   type="email"
                   name="CM_Email"
@@ -410,7 +405,7 @@ const CustomerStep = ({
 
               {/* Phone Number */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Phone Number <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Phone Number (Mobile) <span className="text-red-500 font-bold">*</span></label>
                 <input
                   type="text"
                   name="CM_Phone_Number"
@@ -427,22 +422,9 @@ const CustomerStep = ({
                 )}
               </div>
 
-              {/* Alternate Phone */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Alternate Phone</label>
-                <input
-                  type="text"
-                  name="CM_Alternate_Phone"
-                  value={customerFormData.CM_Alternate_Phone || ""}
-                  onChange={handleCustomerChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                  placeholder="Secondary phone (optional)"
-                />
-              </div>
-
               {/* Billing Address */}
               <div className="col-span-full space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Billing Address <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Billing Address <span className="text-red-500 font-bold">*</span></label>
                 <textarea
                   name="CM_Address"
                   value={customerFormData.CM_Address || ""}
@@ -461,7 +443,7 @@ const CustomerStep = ({
 
               {/* Location / Town */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Town / Location <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Town / Location</label>
                 <input
                   type="text"
                   name="CM_Location"
@@ -480,7 +462,7 @@ const CustomerStep = ({
 
               {/* District */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">District <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">District</label>
                 <input
                   type="text"
                   name="CM_District"
@@ -499,7 +481,7 @@ const CustomerStep = ({
 
               {/* State */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">State <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">State</label>
                 <input
                   type="text"
                   name="CM_State"
@@ -518,7 +500,7 @@ const CustomerStep = ({
 
               {/* Country */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Country <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Country</label>
                 <input
                   type="text"
                   name="CM_Country"
@@ -530,7 +512,7 @@ const CustomerStep = ({
 
               {/* Postal Code */}
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Postal Code <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-gray-700">Postal Code</label>
                 <input
                   type="text"
                   name="CM_Postal_Code"
@@ -547,81 +529,7 @@ const CustomerStep = ({
                 )}
               </div>
 
-              {/* GST Number */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">GST Number</label>
-                <input
-                  type="text"
-                  name="CM_GST_Number"
-                  value={customerFormData.CM_GST_Number || ""}
-                  onChange={handleCustomerChange}
-                  onBlur={handleCustomerBlur}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all ${
-                    customerErrors.CM_GST_Number && customerTouched.CM_GST_Number ? "border-red-500 bg-red-50" : "border-gray-300"
-                  }`}
-                  placeholder="GSTIN (optional)"
-                />
-                {customerErrors.CM_GST_Number && customerTouched.CM_GST_Number && (
-                  <p className="text-[11px] text-red-600">{customerErrors.CM_GST_Number}</p>
-                )}
               </div>
-
-              {/* PAN Number */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">PAN Number <span className="text-red-500">*</span></label>
-                <input
-                  type="text"
-                  name="CM_PAN_Number"
-                  value={customerFormData.CM_PAN_Number || ""}
-                  onChange={handleCustomerChange}
-                  onBlur={handleCustomerBlur}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all ${
-                    customerErrors.CM_PAN_Number && customerTouched.CM_PAN_Number ? "border-red-500 bg-red-50" : "border-gray-300"
-                  }`}
-                  placeholder="10-character PAN card number"
-                />
-                {customerErrors.CM_PAN_Number && customerTouched.CM_PAN_Number && (
-                  <p className="text-[11px] text-red-600">{customerErrors.CM_PAN_Number}</p>
-                )}
-              </div>
-
-              {/* Payment Terms */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Payment Terms</label>
-                <select
-                  name="CM_Payment_Terms"
-                  value={customerFormData.CM_Payment_Terms || ""}
-                  onChange={handleCustomerChange}
-                  onBlur={handleCustomerBlur}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white ${
-                    customerErrors.CM_Payment_Terms && customerTouched.CM_Payment_Terms ? "border-red-500 bg-red-50" : "border-gray-300"
-                  }`}
-                >
-                  <option value="">Select Payment Terms</option>
-                  {paymentTermsOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                {customerErrors.CM_Payment_Terms && customerTouched.CM_Payment_Terms && (
-                  <p className="text-[11px] text-red-600">{customerErrors.CM_Payment_Terms}</p>
-                )}
-              </div>
-
-              {/* Credit Limit */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-gray-700">Credit Limit</label>
-                <input
-                  type="number"
-                  name="CM_Create_Limit"
-                  value={customerFormData.CM_Create_Limit || ""}
-                  onChange={handleCustomerChange}
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                  placeholder="Credit limit amount"
-                />
-              </div>
-            </div>
           </div>
 
           {/* Footer Actions / Success/Error Message */}

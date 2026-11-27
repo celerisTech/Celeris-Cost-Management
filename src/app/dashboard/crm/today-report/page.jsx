@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { format, isToday, isYesterday } from "date-fns";
 import { useRouter } from "next/navigation";
+import LoadingState from "@/app/components/LoadingState";
 import {
     Calendar as CalendarIcon,
     Search,
@@ -112,7 +113,7 @@ export default function TodayReportPage() {
     });
 
     return (
-        <div className="flex flex-col min-h-screen bg-slate-50">
+        <div className="flex flex-col min-h-screen bg-[#fffcf7]">
             {/* Header & Date Filters */}
             <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
@@ -236,10 +237,7 @@ export default function TodayReportPage() {
             {/* Content Area */}
             <div className="flex-1 overflow-auto p-4 sm:p-6">
                 {loading ? (
-                    <div className="h-full flex flex-col items-center justify-center gap-3 py-16">
-                        <Loader2 className="text-blue-600 animate-spin" size={36} />
-                        <p className="text-slate-600 font-medium">Fetching Reports...</p>
-                    </div>
+                    <LoadingState fullscreen={false} message="Fetching Reports..." />
                 ) : (
                     <>
                         {/* Mobile Tabs */}

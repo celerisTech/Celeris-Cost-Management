@@ -4,7 +4,6 @@ import getDb from "@/app/utils/db";
 type StatsResponse = {
   total_projects: number;
   total_labour: number;
-  total_stock_value: number;
   budget_utilized_percent: number;
 };
 
@@ -22,35 +21,10 @@ export async function GET() {
       "SELECT COUNT(*) AS total_labour FROM ccms_labor"
     );
 
-    // Total Stock Value
-    const [[stock]]: any = await db.query(
-      `SELECT 
-            ROUND(SUM(im.CM_Stock_Level * COALESCE(p.latest_unit_price, 0)), 2) AS total_stock_value
-        FROM ccms_item_master im
-        LEFT JOIN (
-            SELECT 
-                p1.CM_Item_ID,
-                p1.CM_Unit_Price AS latest_unit_price
-            FROM ccms_purchase p1
-            JOIN (
-                SELECT 
-                    CM_Item_ID, 
-                    MAX(CM_Purchase_Date) AS latest_date
-                FROM ccms_purchase
-                WHERE CM_Is_Status = 'Active'
-                GROUP BY CM_Item_ID
-            ) p2 
-              ON p1.CM_Item_ID = p2.CM_Item_ID 
-            AND p1.CM_Purchase_Date = p2.latest_date
-        ) p 
-          ON im.CM_Item_ID = p.CM_Item_ID
-        WHERE im.CM_Is_Status = 'Active'`
-    );
-
-    // CORRECTED: Budget Utilized % using your complex query
+    // Budget Utilized % using your complex query
     const [budgetData]: any = await db.query(`
       SELECT 
-    SUM(p.CM_Estimated_Cost) AS total_budget,
+    SUM(COALESCE(NULLIF(p.CM_Estimated_Cost, 0), (SELECT se.CM_Total FROM ccms_solar_estimates se WHERE se.CM_Project_ID = p.CM_Project_ID LIMIT 1), p.CM_Estimated_Cost, 0)) AS total_budget,
     SUM(
         (
             SELECT IFNULL(SUM(
@@ -87,7 +61,6 @@ WHERE p.CM_Estimated_Cost > 0
 
     const totalProjects = Number(proj?.total_projects ?? 0);
     const totalLabour = Number(lab?.total_labour ?? 0);
-    const totalStockValue = Number(stock?.total_stock_value ?? 0);
 
     const totalBudget = Number(budgetData[0]?.total_budget ?? 0);
     const totalActualCost = Number(budgetData[0]?.total_actual_cost ?? 0);
@@ -98,7 +71,6 @@ WHERE p.CM_Estimated_Cost > 0
     const payload: StatsResponse = {
       total_projects: totalProjects,
       total_labour: totalLabour,
-      total_stock_value: totalStockValue,
       budget_utilized_percent: budgetUtilizedPercent,
     };
 
