@@ -57,12 +57,23 @@ const Login = () => {
   }, [router, user]);
 
   const handleInputChange = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    const sanitizedValue =
+      field === 'mobileNumber' ? value.replace(/\D/g, '').slice(0, 10) : value;
+    setFormData((prev) => ({ ...prev, [field]: sanitizedValue }));
   };
 
   // Handle login form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.mobileNumber.length !== 10) {
+      toast('Please enter a valid 10-digit mobile number.', {
+        duration: 4000,
+        position: 'top-center',
+        icon: '❌',
+        style: { background: '#333', color: '#fff' },
+      });
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -191,8 +202,12 @@ const Login = () => {
               <span className="absolute -right-[7px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[7px] border-y-transparent border-l-[7px] border-l-[#f2c94c] z-10" />
             </div>
             <input
-              type="text"
-              placeholder="Enter mobile number"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="\d{10}"
+              title="Please enter a 10-digit mobile number"
+              placeholder="Enter 10-digit mobile number"
               value={formData.mobileNumber}
               onChange={(e) => handleInputChange('mobileNumber', e.target.value)}
               className="w-full px-3.5 py-2.5 bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none"

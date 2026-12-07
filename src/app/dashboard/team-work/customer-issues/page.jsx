@@ -247,355 +247,279 @@ export default function CustomerIssuesPage() {
   );
 
   return (
-    <div suppressHydrationWarning className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl mx-auto bg-white min-h-screen">
-      {/* Top Breadcrumb & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-100 pb-4">
-        <div>
-          <Link
-            href="/dashboard?tab=team-work"
-            className="inline-flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-rose-600 transition-colors mb-2"
-          >
-            <ArrowLeft size={16} />
-            <span>Back to Team Work Dashboard</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center shadow-xs">
-              <Headphones size={20} />
+    <div suppressHydrationWarning className="flex-1 min-h-screen flex flex-col bg-slate-100/50">
+      {/* Top Header & Filter Bar (Sales Lead Design) */}
+      <div className="bg-white border-b border-slate-300 p-2 sm:p-2.5 shadow-2xs shrink-0 flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 pl-1">
+            <Link
+              href="/dashboard?tab=team-work"
+              className="flex items-center justify-center h-7 w-7 bg-slate-50 border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xs transition-colors shrink-0"
+              title="Back to Team Work Dashboard"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-sm border border-indigo-100 shrink-0">
+              <Headphones className="h-4 w-4" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-                Customer Issues & Requirements
-              </h1>
-              <p className="text-xs sm:text-sm text-gray-500">
-                Live task assignments, customer issue tickets, and requirement resolutions
-              </p>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 leading-tight">Customer Issues &amp; Requirements</h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block">Live task assignments, customer issue tickets, and requirement resolutions</p>
             </div>
           </div>
-        </div>
 
-        <button
-          suppressHydrationWarning
-          onClick={() => fetchIssuesData(true)}
-          disabled={refreshing}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm font-medium shadow-sm transition-all active:scale-95 cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-          <span>{refreshing ? "Syncing..." : "Sync Live Tasks"}</span>
-        </button>
-      </div>
-
-      {/* Top Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Total Tasks
-            </span>
-            <span className="p-2 rounded-lg bg-rose-50 text-rose-600">
-              <Layers className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            {loading ? "..." : stats?.total_tasks || 0}
-          </div>
-          <p className="text-xs text-slate-500 mt-1">Across all project issues</p>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Completed Tasks
-            </span>
-            <span className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-600">
-            {loading ? "..." : stats?.completed_tasks || 0}
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {stats?.completion_rate || 0}% overall completion
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              In Progress
-            </span>
-            <span className="p-2 rounded-lg bg-blue-50 text-blue-600">
-              <Clock className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-blue-600">
-            {loading ? "..." : stats?.in_progress_tasks || 0}
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {stats?.pending_tasks || 0} pending / not started
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Active Projects
-            </span>
-            <span className="p-2 rounded-lg bg-purple-50 text-purple-600">
-              <FolderGit2 className="w-4 h-4" />
-            </span>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900">
-            {loading ? "..." : stats?.total_projects || 0}
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            {stats?.total_members || 0} active members
-          </p>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div suppressHydrationWarning className="bg-slate-50/70 p-3 sm:p-4 rounded-xl border border-slate-200/70 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
-        {/* Left: Search input */}
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-          <input
+          <button
             suppressHydrationWarning
-            type="text"
-            placeholder="Search by task name, project, member, ID..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 transition-all shadow-xs"
-          />
-          {searchTerm && (
-            <button
+            type="button"
+            onClick={() => fetchIssuesData(true)}
+            disabled={refreshing}
+            className="flex items-center gap-1.5 h-7 px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-xs shadow-2xs transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span>{refreshing ? "Syncing..." : "Sync Tasks"}</span>
+          </button>
+        </div>
+
+        {/* Filter Controls Bar */}
+        <div suppressHydrationWarning className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center bg-slate-50 px-2 py-1.5 rounded-xs border border-slate-300 shrink-0">
+            <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
+            <input
               suppressHydrationWarning
-              onClick={() => setSearchTerm("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+              type="text"
+              placeholder="Search task, project, member..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-28 sm:w-44 placeholder-slate-400"
+            />
+            {searchTerm && (
+              <button
+                suppressHydrationWarning
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="text-slate-400 hover:text-slate-600 ml-1 shrink-0 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              suppressHydrationWarning
+              value={selectedMember}
+              onChange={(e) => setSelectedMember(e.target.value)}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[130px] truncate"
             >
-              <X className="w-3.5 h-3.5" />
+              <option value="All">All Members ({tasks.length})</option>
+              {memberOptions.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name} ({statusFilter === "Pending" ? `${m.pending} pending` : `${m.total}`})
+                </option>
+              ))}
+            </select>
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              suppressHydrationWarning
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[105px] truncate"
+            >
+              {["All", "Pending", "In Progress", "Completed"].map((s) => (
+                <option key={s} value={s}>{s === "All" ? "All Statuses" : s}</option>
+              ))}
+            </select>
+          </div>
+
+          {(searchTerm || selectedMember !== "All" || statusFilter !== "All") && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setSelectedMember("All");
+                setStatusFilter("All");
+              }}
+              className="h-7 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xs transition-colors cursor-pointer"
+            >
+              Reset
             </button>
           )}
         </div>
+      </div>
 
-        {/* Center: Filter by Name (Member) */}
-        <div suppressHydrationWarning className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-700 shadow-xs flex-shrink-0">
-          <User className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
-          <span className="font-semibold text-slate-500 text-[11px] uppercase tracking-wider hidden sm:inline">Member:</span>
-          <select
-            suppressHydrationWarning
-            value={selectedMember}
-            onChange={(e) => setSelectedMember(e.target.value)}
-            className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer pr-1 text-xs"
-          >
-            <option value="All">All Members ({tasks.length})</option>
-            {memberOptions.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.name} ({statusFilter === "Pending" ? `${m.pending} pending` : `${m.total} tasks`})
-              </option>
-            ))}
-          </select>
+      {/* Status Tabs (Like Sales Lead design) */}
+      <div className="flex items-center justify-between bg-white border-b border-slate-300 overflow-x-auto scrollbar-none shrink-0 px-2 pt-1 gap-2 mb-1">
+        <div className="flex items-end gap-1">
+          {[
+            { label: "Total Tasks", count: stats?.total_tasks ?? tasks.length, filterVal: "All" },
+            { label: "Pending", count: stats?.pending_tasks ?? tasks.filter(t => t.CM_Status === "Pending" || t.CM_Status === "Not Started").length, filterVal: "Pending" },
+            { label: "In Progress", count: stats?.in_progress_tasks ?? tasks.filter(t => t.CM_Status === "In Progress").length, filterVal: "In Progress" },
+            { label: "Completed", count: stats?.completed_tasks ?? tasks.filter(t => t.CM_Status === "Completed").length, filterVal: "Completed" },
+          ].map((tab) => (
+            <button
+              key={tab.filterVal}
+              type="button"
+              onClick={() => setStatusFilter(tab.filterVal)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                statusFilter === tab.filterVal
+                  ? "border-blue-600 text-[#A64D20] bg-blue-50/60"
+                  : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                statusFilter === tab.filterVal ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+              }`}>
+                {tab.count}
+              </span>
+            </button>
+          ))}
         </div>
 
-        {/* Right: Status Filters & View Toggle */}
-        <div suppressHydrationWarning className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 flex-shrink-0">
-          <div suppressHydrationWarning className="flex items-center gap-1 bg-white p-1 rounded-lg border border-slate-200 shadow-xs">
-            {["All", "In Progress", "Completed", "Pending"].map((status) => (
-              <button
-                suppressHydrationWarning
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                  statusFilter === status
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
-
-          {/* List vs Grid View Toggle */}
-          <div suppressHydrationWarning className="flex items-center gap-1 bg-slate-200/80 p-1 rounded-lg border border-slate-200">
-            <button
-              suppressHydrationWarning
-              onClick={() => setViewMode("list")}
-              title="List View"
-              className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                viewMode === "list"
-                  ? "bg-white text-rose-600 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <LayoutList className="w-3.5 h-3.5" />
-              <span>List</span>
-            </button>
-            <button
-              suppressHydrationWarning
-              onClick={() => setViewMode("grid")}
-              title="Grid View"
-              className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                viewMode === "grid"
-                  ? "bg-white text-rose-600 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span>Grid</span>
-            </button>
-          </div>
+        <div className="flex items-center gap-1 pb-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            className={`h-6 px-2 text-[11px] font-bold rounded-xs border flex items-center gap-1 cursor-pointer transition-colors ${
+              viewMode === "list"
+                ? "bg-blue-600 text-white border-blue-600"
+                : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <LayoutList className="w-3 h-3" />
+            <span>Table</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("grid")}
+            className={`h-6 px-2 text-[11px] font-bold rounded-xs border flex items-center gap-1 cursor-pointer transition-colors ${
+              viewMode === "grid"
+                ? "bg-blue-600 text-white border-blue-600"
+                : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
+            }`}
+          >
+            <LayoutGrid className="w-3 h-3" />
+            <span>Grid</span>
+          </button>
         </div>
       </div>
 
-      {/* Clickable Member Name Chips for One-Click Filtering */}
-      {memberOptions.length > 0 && (
-        <div className="bg-slate-50/60 p-2.5 sm:p-3 rounded-xl border border-slate-200/60 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
-            <span className="flex items-center gap-1.5 uppercase tracking-wider text-[11px] text-slate-600">
-              <User className="w-3.5 h-3.5 text-rose-600" />
-              <span>Filter by Member:</span>
-            </span>
-            {selectedMember !== "All" && (
-              <button
-                onClick={() => setSelectedMember("All")}
-                className="text-rose-600 hover:text-rose-800 text-xs font-bold hover:underline cursor-pointer"
-              >
-                Clear Name Filter
-              </button>
-            )}
+      {/* Main Content */}
+      <div className="flex-1 p-1 overflow-auto bg-white shadow-2xs rounded-xs min-h-0">
+        {loading ? (
+          <div className="py-16 text-center text-slate-500">
+            <RefreshCw className="w-7 h-7 text-blue-600 animate-spin mx-auto mb-2" />
+            <p className="text-xs font-semibold">Loading Customer Issues...</p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => setSelectedMember("All")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                selectedMember === "All"
-                  ? "bg-rose-600 text-white shadow-xs"
-                  : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
-              }`}
-            >
-              All Members <span className="text-[10px] opacity-80">({tasks.length})</span>
-            </button>
-            {memberOptions.map((m) => {
-              const isSelected = selectedMember.trim().toLowerCase() === m.name.toLowerCase();
-              return (
-                <button
-                  key={m.name}
-                  onClick={() => setSelectedMember(isSelected ? "All" : m.name)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-rose-600 text-white shadow-xs"
-                      : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
-                  }`}
-                >
-                  <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-700 text-[9px] font-bold flex items-center justify-center">
-                    {m.name.charAt(0)}
-                  </span>
-                  <span>{m.name}</span>
-                  <span
-                    className={`text-[10px] px-1 py-0.2 rounded font-bold ${
-                      isSelected
-                        ? "bg-white/20 text-white"
-                        : m.pending > 0
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {statusFilter === "Pending" ? m.pending : m.total}
-                  </span>
-                </button>
-              );
-            })}
+        ) : filteredTasks.length === 0 ? (
+          <div className="py-16 text-center text-slate-500">
+            <CheckCircle2 className="w-9 h-9 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-bold text-slate-700">No issues match your filter</p>
+            <p className="text-xs text-slate-500 mt-0.5">Try resetting your search query or status filter to see all issue tasks.</p>
           </div>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-          <RefreshCw className="w-8 h-8 animate-spin mb-3 text-rose-500" />
-          <p className="text-sm font-semibold text-slate-600">Loading Customer Issues...</p>
-        </div>
-      ) : filteredTasks.length === 0 ? (
-        <div className="bg-slate-50/50 border border-dashed border-slate-200 rounded-2xl p-12 text-center max-w-md mx-auto">
-          <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 mx-auto flex items-center justify-center mb-3">
-            <CheckCircle2 size={24} />
-          </div>
-          <h3 className="text-base font-bold text-slate-800 mb-1">No issues match your filter</h3>
-          <p className="text-xs text-slate-500 mb-4">
-            Try resetting your search query or status filter to see all issue tasks.
-          </p>
-          <button
-            onClick={() => {
-              setSearchTerm("");
-              setStatusFilter("All");
-              setSelectedMember("All");
-            }}
-            className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-bold shadow-xs hover:bg-rose-700 transition"
-          >
-            Reset All Filters
-          </button>
-        </div>
-      ) : statusFilter === "Pending" ? (
-        /* When Pending filter is chosen: 2-column view */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-          {/* Column 1: Pending Tasks */}
-          <div className="bg-amber-50/40 border border-amber-200/70 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-amber-200/60">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                <h2 className="text-sm sm:text-base font-bold text-amber-950">Pending Tasks</h2>
+        ) : viewMode === "list" ? (
+          <table className="w-full min-w-[960px] text-left border-collapse">
+            <thead className="sticky top-0 z-10 shadow-sm">
+              <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-10 text-center border border-slate-200">#</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[28%] border border-slate-200">Task ID &amp; Issue</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[24%] border border-slate-200">Project &amp; Milestone</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[14%] text-center border border-slate-200">Due Date</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[14%] text-center border border-slate-200">Status</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[10%] text-center border border-slate-200">Action</th>
+              </tr>
+            </thead>
+            <tbody className="text-[11px]">
+              {Object.entries(
+                filteredTasks.reduce((acc, task) => {
+                  const memberName = task.Engineer_Name || "Unassigned";
+                  if (!acc[memberName]) acc[memberName] = [];
+                  acc[memberName].push(task);
+                  return acc;
+                }, {})
+              ).map(([memberName, memberTasks]) => (
+                <React.Fragment key={memberName}>
+                  <tr className="bg-gray-100">
+                    <td colSpan="6" className="px-2 py-1.5 font-bold text-gray-800 border border-slate-200">
+                      <div className="flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5" />
+                        <span className="text-sm text-blue-600">{memberName}</span>
+                        <span className="text-[12px] font-normal text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded-sm border border-gray-300">
+                          {memberTasks.length} Tasks
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                  {memberTasks.map((t, idx) => (
+                    <tr
+                      key={t.CM_Task_ID}
+                      onClick={() => setSelectedTask(t)}
+                      className="hover:bg-[#fff7fa]/70 even:bg-slate-50 transition-colors cursor-pointer group"
+                    >
+                      <td className="px-2 py-1.5 text-center text-slate-400 font-mono border border-slate-200">{idx + 1}</td>
+                      <td className="px-2 py-1.5 border border-slate-200">
+                        <span className="font-bold text-slate-900 group-hover:text-[#A64D20] transition-colors">
+                          {t.CM_Task_Name}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 border border-slate-200">
+                        <p className="font-semibold text-slate-800 truncate">{t.CM_Project_Name}</p>
+                        <p className="text-[10px] text-slate-500 truncate">{t.CM_Milestone_Name || "—"}</p>
+                      </td>
+                      <td className="px-2 py-1.5 text-center text-slate-700 border border-slate-200 whitespace-nowrap">
+                        {formatDate(t.CM_Due_Date)}
+                      </td>
+                      <td className="px-2 py-1.5 text-center border border-slate-200 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-block ${getStatusBadge(t.CM_Status)}`}>
+                          {t.CM_Status}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 text-center border border-slate-200 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedTask(t);
+                          }}
+                          className="px-2 py-0.5 text-[10px] font-bold text-[#A64D20] hover:bg-[#fff7fa] border border-slate-300 rounded-xs transition-colors inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>View</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        ) : statusFilter === "Pending" ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-2 items-start">
+            <div className="bg-slate-50/70 border border-slate-200 rounded-xs p-3 space-y-2.5">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <span className="text-xs font-bold text-[#A64D20] uppercase">Pending Tasks ({pendingTasks.length})</span>
               </div>
-              <span className="bg-amber-100 text-amber-800 text-xs font-bold px-2 py-0.5 rounded-full border border-amber-200">
-                {pendingTasks.length}
-              </span>
+              {pendingTasks.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">No tasks currently in Pending status</p>
+              ) : (
+                pendingTasks.map((t) => renderTaskCard(t))
+              )}
             </div>
-
-            {pendingTasks.length === 0 ? (
-              <div className="bg-white/80 border border-dashed border-amber-200 rounded-xl p-8 text-center text-xs text-slate-400">
-                No tasks currently in Pending status
+            <div className="bg-slate-50/70 border border-slate-200 rounded-xs p-3 space-y-2.5">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <span className="text-xs font-bold text-[#A64D20] uppercase">Not Yet Started ({notStartedTasks.length})</span>
               </div>
-            ) : (
-              <div className="space-y-3">
-                {pendingTasks.map((t) => renderTaskCard(t))}
-              </div>
-            )}
-          </div>
-
-          {/* Column 2: Not Yet Started */}
-          <div className="bg-slate-50/70 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                <h2 className="text-sm sm:text-base font-bold text-slate-800">Not Yet Started</h2>
-              </div>
-              <span className="bg-slate-200 text-slate-700 text-xs font-bold px-2 py-0.5 rounded-full border border-slate-300">
-                {notStartedTasks.length}
-              </span>
+              {notStartedTasks.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-6">No tasks in Not Started status</p>
+              ) : (
+                notStartedTasks.map((t) => renderTaskCard(t))
+              )}
             </div>
-
-            {notStartedTasks.length === 0 ? (
-              <div className="bg-white/80 border border-dashed border-slate-200 rounded-xl p-8 text-center text-xs text-slate-400">
-                No tasks in Not Started status
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {notStartedTasks.map((t) => renderTaskCard(t))}
-              </div>
-            )}
           </div>
-        </div>
-      ) : (
-        /* Regular List / Grid View */
-        <div
-          className={
-            viewMode === "grid"
-              ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
-              : "space-y-3"
-          }
-        >
-          {filteredTasks.map((t) => renderTaskCard(t))}
-        </div>
-      )}
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 p-2">
+            {filteredTasks.map((t) => renderTaskCard(t))}
+          </div>
+        )}
+      </div>
 
       {/* Task Inspection Detail Modal */}
       {selectedTask && (

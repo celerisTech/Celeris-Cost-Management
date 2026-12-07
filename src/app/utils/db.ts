@@ -2,6 +2,7 @@ import mysql from 'mysql2/promise';
 
 let pool: mysql.Pool | null = (globalThis as any).__MYSQL_POOL__ || null;
 let migrationsRun = (globalThis as any).__MYSQL_MIGRATIONS_RUN__ || false;
+let migrationPromise: Promise<void> | null = (globalThis as any).__MYSQL_MIGRATION_PROMISE__ || null;
 
 interface DbConfig {
   host: string;
@@ -10,6 +11,8 @@ interface DbConfig {
   database: string;
   waitForConnections: boolean;
   connectionLimit: number;
+  maxIdle?: number;
+  idleTimeout?: number;
   queueLimit: number;
   connectTimeout: number;
   multipleStatements: boolean;
@@ -25,16 +28,25 @@ function createDbPool(config: DbConfig): mysql.Pool {
 
 async function getDb(): Promise<mysql.Pool> {
   const needsPool = !pool;
-  const needsMigration = !migrationsRun;
+  // Skip slow DDL auto-migrations in production unless explicitly enabled via RUN_DB_MIGRATIONS=true.
+  // Running ~20 sequential DDL/SHOW queries on every Vercel serverless cold start adds several seconds of latency.
+  const shouldRunMigrations =
+    process.env.RUN_DB_MIGRATIONS === 'true' ||
+    (process.env.NODE_ENV !== 'production' && process.env.RUN_DB_MIGRATIONS !== 'false');
+  const needsMigration = shouldRunMigrations && !migrationsRun;
 
   if (needsPool) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const defaultPoolSize = isProd ? 5 : 15;
     const config: DbConfig = {
       host: (!process.env.DB_HOST || process.env.DB_HOST === 'localhost') ? '127.0.0.1' : process.env.DB_HOST,
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASSWORD || '',
       database: process.env.DB_NAME || 'celeris_ccms',
       waitForConnections: true,
-      connectionLimit: Number(process.env.DB_POOL_SIZE || 25),
+      connectionLimit: Number(process.env.DB_POOL_SIZE || defaultPoolSize),
+      maxIdle: Number(process.env.DB_POOL_SIZE || defaultPoolSize),
+      idleTimeout: 30000,
       queueLimit: 0,
       connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
       multipleStatements: false,
@@ -53,12 +65,15 @@ async function getDb(): Promise<mysql.Pool> {
   }
 
   if (needsMigration && pool) {
-    try {
-      // Quick test query
-      const [rows] = await pool.query('SELECT 1 AS test');
-      if (!rows || (Array.isArray(rows) && (rows as any[])[0]?.test !== 1)) {
-        throw new Error('Database connection test failed');
-      }
+    if (!migrationPromise) {
+      const activePool = pool;
+      migrationPromise = (async () => {
+        try {
+          // Quick test query
+          const [rows] = await activePool.query('SELECT 1 AS test');
+          if (!rows || (Array.isArray(rows) && (rows as any[])[0]?.test !== 1)) {
+            throw new Error('Database connection test failed');
+          }
 
       // Auto-migrate: Create ccms_settings table
       try {
@@ -394,10 +409,17 @@ async function getDb(): Promise<mysql.Pool> {
     } catch (migrateErr) {
       console.error('❌ Database migration/initialization error:', migrateErr);
       migrationsRun = false;
+    } finally {
+      migrationPromise = null;
+      (globalThis as any).__MYSQL_MIGRATION_PROMISE__ = null;
     }
+      })();
+      (globalThis as any).__MYSQL_MIGRATION_PROMISE__ = migrationPromise;
+    }
+    await migrationPromise;
   }
 
-  return pool;
+  return pool!;
 }
 
 export async function queryDb(sql: string, params: any[] = []) {

@@ -462,33 +462,34 @@ export async function GET(request: NextRequest) {
 
     const where = `WHERE ${conditions.join(' AND ')}`;
 
-    const [[countRow]]: any = await db.execute(
-      `SELECT COUNT(*) AS total
-       FROM   ccms_sales_visit sv
-       JOIN   ccms_sales_lead  sl
-              ON sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
-       ${where}`,
-      params
-    );
+    const [[[countRow]], [visits]]: any = await Promise.all([
+      db.execute(
+        `SELECT COUNT(*) AS total
+         FROM   ccms_sales_visit sv
+         JOIN   ccms_sales_lead  sl
+                ON sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
+         ${where}`,
+        params
+      ),
+      db.query(`
+        SELECT sv.*, sl.CM_Client_Name, sl.CM_Company_Name, sl.CM_Phone, sl.CM_City, sl.CM_Lead_Status,
+               u.CM_Full_Name AS Executive_Name,
+               ind.CM_Industrial_Name, cat.CM_Category_Name,
+               (SELECT CM_Visit_Status FROM ccms_sales_visit WHERE CM_Lead_ID = sv.CM_Lead_ID AND CM_Is_Deleted = 0 ORDER BY CM_Visit_ID DESC LIMIT 1) AS Last_Visit_Status
+        FROM   ccms_sales_visit sv
+        JOIN   ccms_sales_lead  sl
+               ON sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
+        LEFT JOIN ccms_industrial ind ON sl.CM_Industrial_ID = ind.CM_Industrial_ID
+        LEFT JOIN ccms_sales_category cat ON sl.CM_Category_ID = cat.CM_Category_ID
+        LEFT JOIN ccms_users    u
+               ON sv.CM_Sales_Executive_ID COLLATE utf8mb4_general_ci
+                = u.CM_User_ID             COLLATE utf8mb4_general_ci
+        ${where}
+        ORDER BY sv.CM_Visit_Date DESC, sv.CM_Visit_ID DESC
+        LIMIT ${limit} OFFSET ${offset}
+      `, params)
+    ]);
     const total = Number(countRow?.total ?? 0);
-
-    const [visits]: any = await db.query(`
-      SELECT sv.*, sl.CM_Client_Name, sl.CM_Company_Name, sl.CM_Phone, sl.CM_City, sl.CM_Lead_Status,
-             u.CM_Full_Name AS Executive_Name,
-             ind.CM_Industrial_Name, cat.CM_Category_Name,
-             (SELECT CM_Visit_Status FROM ccms_sales_visit WHERE CM_Lead_ID = sv.CM_Lead_ID AND CM_Is_Deleted = 0 ORDER BY CM_Visit_ID DESC LIMIT 1) AS Last_Visit_Status
-      FROM   ccms_sales_visit sv
-      JOIN   ccms_sales_lead  sl
-             ON sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
-      LEFT JOIN ccms_industrial ind ON sl.CM_Industrial_ID = ind.CM_Industrial_ID
-      LEFT JOIN ccms_sales_category cat ON sl.CM_Category_ID = cat.CM_Category_ID
-      LEFT JOIN ccms_users    u
-             ON sv.CM_Sales_Executive_ID COLLATE utf8mb4_general_ci
-              = u.CM_User_ID             COLLATE utf8mb4_general_ci
-      ${where}
-      ORDER BY sv.CM_Visit_Date DESC, sv.CM_Visit_ID DESC
-      LIMIT ${limit} OFFSET ${offset}
-    `, params);
 
     return safeJson({ visits: visits ?? [], total, page, limit, totalPages: Math.ceil(total / limit) || 1 });
 

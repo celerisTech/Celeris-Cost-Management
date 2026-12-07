@@ -148,7 +148,7 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
 
     const handleOpenUpdate = async (item) => {
         const isLeadOnly = item.source_type === 'lead' || String(item.CM_Visit_ID || "").startsWith('L-');
-        if (isLeadOnly) {
+        if (activeTab === "pending" || isLeadOnly) {
             setSelectedVisitForModal(null);
             setPreselectedLead(item);
             setPreselectedLeadId(item.CM_Lead_ID);
@@ -669,7 +669,7 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                                                                     type="button"
                                                                     onClick={() => handleOpenUpdate(item)}
                                                                     className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-md text-xs font-semibold shadow-xs hover:shadow transition-all cursor-pointer mx-auto"
-                                                                    title="Update Visit Log"
+                                                                    title={activeTab === "pending" ? "Update Follow-up" : "Update Visit Log"}
                                                                 >
                                                                     <Edit2 size={13} />
                                                                     <span>Update</span>
@@ -722,6 +722,7 @@ export default function FollowupsOverviewModal({ isOpen, onClose }) {
                     preselectedLead={preselectedLead}
                     user={user}
                     zIndex="z-[10000]"
+                    isFollowupMode={activeTab === "pending"}
                     onSuccess={() => {
                         fetchData();
                     }}

@@ -184,7 +184,7 @@ export default function StatsCards() {
       <button
         onClick={card.onClick}
         className={`
-          relative flex flex-col rounded-xl border-l-4 bg-white/95 backdrop-blur-sm 
+          relative flex flex-col rounded-xs border-l-4 bg-white/95 backdrop-blur-sm 
           p-1 sm:p-2 shadow-sm transition-all duration-300 hover:shadow-md
           h-28 sm:h-28 w-full sm:w-64 ${colors.border}
           focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-opacity-50
@@ -194,7 +194,7 @@ export default function StatsCards() {
         aria-label={`View ${card.title}`}
       >
         {/* Background gradient on hover */}
-        <div className={`absolute inset-0 bg-gradient-to-br ${colors.bg} opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xl -z-10`} />
+        <div className={`absolute inset-0 bg-gradient-to-br ${colors.bg} opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-xs -z-10`} />
         
         {/* Add a subtle scale effect on hover */}
         <div className="transform group-hover:scale-[1.02] transition-transform duration-300">

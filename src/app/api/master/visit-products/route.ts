@@ -14,7 +14,9 @@ export async function GET(request: NextRequest) {
     query += ` ORDER BY Product_ID ASC`;
 
     const [rows] = await db.execute(query);
-    return NextResponse.json({ success: true, data: rows }, { status: 200 });
+    const res = NextResponse.json({ success: true, data: rows }, { status: 200 });
+    res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return res;
   } catch (error: any) {
     console.error('[visit-products GET]', error);
     return NextResponse.json({ error: 'Failed to fetch visit products' }, { status: 500 });

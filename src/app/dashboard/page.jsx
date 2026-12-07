@@ -83,9 +83,9 @@ export default function DashboardPage() {
               className="
               group flex items-center gap-2
               px-4 py-2.5
-              bg-green-500 hover:bg-green-600
+              bg-yellow-600 hover:bg-yellow-600
               text-white text-sm font-medium
-              rounded-lg
+              rounded-xs
               shadow-sm hover:shadow-md
               transition-all duration-200
               active:scale-[0.98]"
@@ -104,7 +104,7 @@ export default function DashboardPage() {
               group flex items-center gap-2
               px-4 py-2.5
               text-white text-sm font-medium
-              rounded-lg
+              rounded-xs
               shadow-sm hover:shadow-md
               transition-all duration-200
               active:scale-[0.98] ${activeTab === 'task-reports' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-blue-400 hover:bg-blue-500'}`}

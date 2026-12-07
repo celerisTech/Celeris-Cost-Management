@@ -889,7 +889,7 @@ export default function CRMDashboardPage() {
           </div>
         </div>
       </div>
-      {/* Visit Update Modal */}
+      {/* Follow-up Update Modal */}
       {isVisitModalOpen && (
         <VisitFormModal
           isOpen={isVisitModalOpen}
@@ -897,10 +897,11 @@ export default function CRMDashboardPage() {
             setIsVisitModalOpen(false);
             setSelectedVisitForModal(null);
           }}
-          selectedVisit={selectedVisitForModal}
+          selectedVisit={null}
           preselectedLeadId={selectedVisitForModal?.CM_Lead_ID || null}
           preselectedLead={selectedVisitForModal}
           user={user}
+          isFollowupMode={true}
           onSuccess={() => {
             const { fromDate: from, toDate: to } = getDateRange(filterType, customRange);
             fetchDashboard(from, to);

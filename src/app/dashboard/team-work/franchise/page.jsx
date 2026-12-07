@@ -270,301 +270,272 @@ export default function FranchisePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fffcf7]/50 p-4 sm:p-6 lg:p-8 space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard?tab=team-work"
-            className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 hover:text-slate-900 transition-colors shadow-xs"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl">🏢</span>
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                Franchise Hubs & Customer Follow-ups
-              </h1>
+    <div className="flex-1 min-h-screen flex flex-col bg-slate-100/50">
+      {/* Top Header & Filter Bar (Sales Lead Design) */}
+      <div className="bg-white border-b border-slate-300 p-2 sm:p-2.5 shadow-2xs shrink-0 flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-2.5">
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 pl-1">
+            <Link
+              href="/dashboard?tab=team-work"
+              className="flex items-center justify-center h-7 w-7 bg-slate-50 border border-slate-300 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xs transition-colors shrink-0"
+              title="Back to Team Work Dashboard"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </Link>
+            <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-sm border border-indigo-100 shrink-0">
+              <Building2 className="h-4 w-4" />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Track franchise tasks, assigned staff across all teams, and customer follow-up notes
-            </p>
+            <div>
+              <h1 className="text-sm sm:text-base font-bold text-slate-800 leading-tight">Franchise Hubs &amp; Customer Follow-ups</h1>
+              <p className="text-[10px] text-slate-500 hidden sm:block">Track franchise tasks, assigned staff across all teams, and customer follow-up notes</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => fetchFranchiseTasks(true)}
+              disabled={refreshing}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-bold rounded-xs shadow-2xs transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{refreshing ? "Syncing..." : "Sync"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="flex items-center gap-1.5 h-7 px-2.5 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-xs shadow-2xs transition-colors cursor-pointer"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              <span>+ Create Task</span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer"
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>+ Create Franchise Task</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => fetchFranchiseTasks(true)}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition shadow-xs self-start sm:self-auto cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${refreshing ? "animate-spin text-amber-600" : ""}`} />
-            <span>{refreshing ? "Syncing..." : "Sync Now"}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 4 Simple Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-            Total Tasks
-          </span>
-          <span className="text-2xl font-black text-slate-900">{stats.total}</span>
-        </div>
-
-        <div className="bg-amber-50/70 p-4 rounded-xl border border-amber-200 shadow-xs">
-          <span className="text-[11px] font-bold text-amber-800 uppercase tracking-wider block mb-1">
-            📞 Pending Follow-ups
-          </span>
-          <span className="text-2xl font-black text-amber-900">{stats.pendingFollowUps}</span>
-        </div>
-
-        <div className="bg-blue-50/70 p-4 rounded-xl border border-blue-200 shadow-xs">
-          <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block mb-1">
-            🔄 In Progress
-          </span>
-          <span className="text-2xl font-black text-blue-900">{stats.inProgress}</span>
-        </div>
-
-        <div className="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 shadow-xs">
-          <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block mb-1">
-            ✅ Completed
-          </span>
-          <span className="text-2xl font-black text-emerald-900">{stats.completed}</span>
-        </div>
-      </div>
-
-      {/* Filter by Member Chips */}
-      {memberOptions.length > 0 && (
-        <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
-            <span className="flex items-center gap-1.5 uppercase tracking-wider text-[11px] text-slate-600">
-              <User className="w-3.5 h-3.5 text-amber-600" />
-              <span>Filter by Assigned Person:</span>
-            </span>
-            {selectedMember !== "All" && (
+        {/* Filter Controls Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center bg-slate-50 px-2 py-1.5 rounded-xs border border-slate-300 shrink-0">
+            <Search className="h-3.5 w-3.5 text-slate-400 mr-1.5 shrink-0" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search title, customer, mobile..."
+              className="bg-transparent text-[11px] text-slate-700 outline-none h-5 w-28 sm:w-44 placeholder-slate-400"
+            />
+            {searchTerm && (
               <button
-                onClick={() => setSelectedMember("All")}
-                className="text-amber-600 hover:text-amber-800 text-xs font-bold hover:underline cursor-pointer"
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="text-slate-400 hover:text-slate-600 ml-1 shrink-0 cursor-pointer"
               >
-                Clear Filter
+                <X className="h-3 w-3" />
               </button>
             )}
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              value={selectedMember}
+              onChange={(e) => setSelectedMember(e.target.value)}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[130px] truncate"
+            >
+              <option value="All">All Staff ({tasks.length})</option>
+              {memberOptions.map((mem) => (
+                <option key={mem.name} value={mem.name}>
+                  {mem.name} ({mem.pending} pending)
+                </option>
+              ))}
+            </select>
+            <div className="w-[1px] h-3.5 bg-slate-300 mx-1.5 shrink-0" />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-transparent text-[11px] font-bold text-slate-700 outline-none h-5 cursor-pointer max-w-[125px] truncate"
+            >
+              {["All", "Pending Follow-up", "In Progress", "Completed"].map((st) => (
+                <option key={st} value={st}>{st === "All" ? "All Statuses" : st}</option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {(searchTerm || selectedMember !== "All" || statusFilter !== "All") && (
             <button
-              onClick={() => setSelectedMember("All")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                selectedMember === "All"
-                  ? "bg-amber-500 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
+              type="button"
+              onClick={() => {
+                setSearchTerm("");
+                setSelectedMember("All");
+                setStatusFilter("All");
+              }}
+              className="h-7 px-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-bold rounded-xs transition-colors cursor-pointer"
             >
-              All Staff ({tasks.length})
-            </button>
-            {memberOptions.map((mem) => {
-              const isSelected = selectedMember.toLowerCase() === mem.name.toLowerCase();
-              return (
-                <button
-                  key={mem.name}
-                  onClick={() => setSelectedMember(isSelected ? "All" : mem.name)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
-                    isSelected
-                      ? "bg-amber-500 text-white shadow-xs"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  <span>{mem.name}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
-                    isSelected ? "bg-white/20 text-white" : "bg-white text-slate-600 border border-slate-200"
-                  }`}>
-                    {mem.pending} pending
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Search & Status Filters */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by task title, customer name, mobile..."
-            className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-200 rounded-lg focus:ring-1 focus:ring-amber-500 outline-none"
-          />
-          {searchTerm && (
-            <button
-              onClick={() => setSearchTerm("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3.5 h-3.5" />
+              Reset
             </button>
           )}
         </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {["All", "Pending Follow-up", "In Progress", "Completed"].map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                statusFilter === st
-                  ? "bg-slate-900 text-white shadow-xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* Task & Follow-up Cards List */}
-      {loading ? (
-        <div className="text-center py-16 bg-white border border-slate-200 rounded-2xl">
-          <RefreshCw className="w-8 h-8 text-amber-500 animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-600">Loading franchise tasks...</p>
-        </div>
-      ) : filteredTasks.length === 0 ? (
-        <div className="text-center py-16 bg-white border border-dashed border-slate-300 rounded-2xl">
-          <Building2 className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-slate-700">No franchise tasks found</h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-            {searchTerm || statusFilter !== "All"
-              ? "Try adjusting your search query or status filter."
-              : "Franchise tasks assigned from the Projects page will appear here."}
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredTasks.map((t) => {
-            const hasFollowUp = t.CM_Follow_Up_Needed === "Yes";
-            const isCompleted = t.CM_Status === "Completed";
+      {/* Status Tabs (Like Sales Lead design) */}
+      <div className="flex items-end bg-white border-b border-slate-300 overflow-x-auto scrollbar-none shrink-0 px-2 pt-1 gap-1 mb-1">
+        {[
+          { label: "Total Tasks", count: stats.total, filterVal: "All" },
+          { label: "Pending Follow-up", count: stats.pendingFollowUps, filterVal: "Pending Follow-up" },
+          { label: "In Progress", count: stats.inProgress, filterVal: "In Progress" },
+          { label: "Completed", count: stats.completed, filterVal: "Completed" },
+        ].map((tab) => (
+          <button
+            key={tab.filterVal}
+            type="button"
+            onClick={() => setStatusFilter(tab.filterVal)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              statusFilter === tab.filterVal
+                ? "border-blue-600 text-[#A64D20] bg-blue-50/60"
+                : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              statusFilter === tab.filterVal ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+            }`}>
+              {tab.count}
+            </span>
+          </button>
+        ))}
+      </div>
 
-            return (
-              <div
-                key={t.CM_Franchise_Task_ID || t.CM_Task_Code}
-                onClick={() => setSelectedTask(t)}
-                className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs hover:shadow-md hover:border-amber-300 transition-all cursor-pointer flex flex-col justify-between group"
-              >
-                <div>
-                  {/* Top Bar: Code & Status */}
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                      {t.CM_Task_Code}
-                    </span>
-
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${
-                      isCompleted
-                        ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                        : t.CM_Status === "In Progress"
-                        ? "bg-blue-100 text-blue-800 border-blue-200"
-                        : "bg-amber-100 text-amber-800 border-amber-200"
-                    }`}>
-                      {t.CM_Status}
-                    </span>
-                  </div>
-
-                  {/* Title */}
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors mb-2 leading-snug">
-                    {t.CM_Title}
-                  </h3>
-
-                  {/* Project info */}
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-3 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <Briefcase className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    <span className="font-semibold text-slate-800 truncate">
-                      {t.CM_Project_Name}
-                    </span>
-                    {t.CM_Project_Code && (
-                      <span className="text-slate-400 text-[10px]">({t.CM_Project_Code})</span>
-                    )}
-                  </div>
-
-                  {/* Customer Follow-up Highlight Box */}
-                  {hasFollowUp && (
-                    <div className="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-xl mb-3 space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold text-amber-900 uppercase tracking-wide">
-                          📞 Customer Follow-up
-                        </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-200 text-amber-900">
-                          Pending
+      {/* Main Table Content */}
+      <div className="flex-1 p-1 overflow-auto bg-white shadow-2xs rounded-xs min-h-0">
+        {loading ? (
+          <div className="py-16 text-center text-slate-500">
+            <RefreshCw className="w-7 h-7 text-blue-600 animate-spin mx-auto mb-2" />
+            <p className="text-xs font-semibold">Loading franchise tasks...</p>
+          </div>
+        ) : filteredTasks.length === 0 ? (
+          <div className="py-16 text-center text-slate-500">
+            <Building2 className="w-9 h-9 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-bold text-slate-700">No franchise tasks found</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {searchTerm || statusFilter !== "All"
+                ? "Try adjusting your search query or status filter."
+                : "Franchise tasks assigned from the Projects page will appear here."}
+            </p>
+          </div>
+        ) : (
+          <table className="w-full min-w-[980px] text-left border-collapse">
+            <thead className="sticky top-0 z-10 shadow-sm">
+              <tr className="bg-white border-b border-slate-200 text-[#A64D20]">
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-10 text-center border border-slate-200">#</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[24%] border border-slate-200">Code &amp; Task Title</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[20%] border border-slate-200">Project</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[22%] border border-slate-200">Customer Follow-up</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[12%] text-center border border-slate-200">Due / Completed</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[10%] text-center border border-slate-200">Status</th>
+                <th className="px-2 py-2 text-[11px] sm:text-[12px] font-bold uppercase w-[8%] text-center border border-slate-200">Action</th>
+              </tr>
+            </thead>
+            <tbody className="text-[11px]">
+              {Object.entries(
+                filteredTasks.reduce((acc, task) => {
+                  const memberName = task.Engineer_Name || "Unassigned";
+                  if (!acc[memberName]) acc[memberName] = [];
+                  acc[memberName].push(task);
+                  return acc;
+                }, {})
+              ).map(([memberName, memberTasks]) => (
+                <React.Fragment key={memberName}>
+                  <tr className="bg-gray-100">
+                    <td colSpan="7" className="px-2 py-1.5 font-bold text-gray-800 border border-slate-200">
+                      <div className="flex items-center gap-1.5">
+                        <User className="h-3.5 w-3.5" />
+                        <span className="text-sm text-blue-600">{memberName}</span>
+                        <span className="text-[12px] font-normal text-gray-600 bg-gray-200 px-1.5 py-0.5 rounded-sm border border-gray-300">
+                          {memberTasks.length} Tasks
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-slate-900">
-                        👤 {t.CM_Customer_Name || "Customer Name Not Set"}
-                      </p>
-                      {t.CM_Customer_Phone && (
-                        <p className="text-xs text-amber-900 font-mono flex items-center gap-1">
-                          <Phone className="w-3 h-3 text-amber-600" />
-                          <a
-                            href={`tel:${t.CM_Customer_Phone}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="hover:underline font-bold"
+                    </td>
+                  </tr>
+                  {memberTasks.map((t, idx) => {
+                    const hasFollowUp = t.CM_Follow_Up_Needed === "Yes";
+                    const isCompleted = t.CM_Status === "Completed";
+                    return (
+                      <tr
+                        key={t.CM_Franchise_Task_ID || t.CM_Task_Code}
+                        onClick={() => setSelectedTask(t)}
+                        className="hover:bg-[#fff7fa]/70 even:bg-slate-50 transition-colors cursor-pointer group"
+                      >
+                        <td className="px-2 py-1.5 text-center text-slate-400 font-mono border border-slate-200">{idx + 1}</td>
+                        <td className="px-2 py-1.5 border border-slate-200">
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mr-1.5">
+                            {t.CM_Task_Code}
+                          </span>
+                          <span className="font-bold text-slate-900 group-hover:text-[#A64D20] transition-colors">
+                            {t.CM_Title}
+                          </span>
+                        </td>
+                        <td className="px-2 py-1.5 border border-slate-200">
+                          <p className="font-semibold text-slate-800 truncate">{t.CM_Project_Name}</p>
+                          {t.CM_Project_Code && <p className="text-[10px] text-slate-400">{t.CM_Project_Code}</p>}
+                        </td>
+                        <td className="px-2 py-1.5 border border-slate-200">
+                          {hasFollowUp ? (
+                            <div>
+                              <p className="font-bold text-slate-800">{t.CM_Customer_Name || "Customer"}</p>
+                              {t.CM_Customer_Phone && (
+                                <a
+                                  href={`tel:${t.CM_Customer_Phone}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="text-[10px] text-blue-600 hover:underline font-mono"
+                                >
+                                  {t.CM_Customer_Phone}
+                                </a>
+                              )}
+                              {t.CM_Follow_Up_Notes && (
+                                <p className="text-[10px] text-slate-500 italic truncate max-w-[220px]">{t.CM_Follow_Up_Notes}</p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-center border border-slate-200 whitespace-nowrap">
+                          {isCompleted ? (
+                            <span className="text-emerald-700 font-semibold">{formatDate(t.CM_Completed_Date || t.CM_Due_Date)}</span>
+                          ) : (
+                            <span className="text-slate-700">{formatDate(t.CM_Due_Date)}</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 text-center border border-slate-200 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-block ${
+                              isCompleted
+                                ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+                                : t.CM_Status === "In Progress"
+                                ? "bg-blue-100 text-blue-800 border-blue-200"
+                                : "bg-amber-100 text-amber-800 border-amber-200"
+                            }`}
                           >
-                            {t.CM_Customer_Phone}
-                          </a>
-                        </p>
-                      )}
-                      {t.CM_Follow_Up_Notes && (
-                        <p className="text-[11px] text-slate-600 italic line-clamp-2 pt-0.5">
-                          "{t.CM_Follow_Up_Notes}"
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Footer: Assigned Member & Dates */}
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px] flex items-center justify-center">
-                      {t.Engineer_Name ? t.Engineer_Name.charAt(0) : "U"}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-slate-800 truncate max-w-[120px]">
-                        {t.Engineer_Name || "Unassigned"}
-                      </p>
-                      <p className="text-[10px] text-slate-400">{t.CM_Role_Description || "Staff"}</p>
-                    </div>
-                  </div>
-
-                  <div className="text-right text-[11px] text-slate-500">
-                    {t.CM_Status === "Completed" ? (
-                      <p className="text-emerald-700 font-semibold flex items-center justify-end gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>Completed: <strong>{formatDate(t.CM_Completed_Date || t.CM_Due_Date)}</strong></span>
-                      </p>
-                    ) : (
-                      <p>Due: <strong>{formatDate(t.CM_Due_Date)}</strong></p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                            {t.CM_Status}
+                          </span>
+                        </td>
+                        <td className="px-2 py-1.5 text-center border border-slate-200 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedTask(t);
+                            }}
+                            className="px-2 py-0.5 text-[10px] font-bold text-[#A64D20] hover:bg-[#fff7fa] border border-slate-300 rounded-xs transition-colors cursor-pointer"
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       {/* Task Details Modal */}
       {selectedTask && (

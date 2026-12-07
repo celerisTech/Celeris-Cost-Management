@@ -12,7 +12,8 @@ export default function VisitFormModal({
   preselectedLead,
   user,
   onSuccess,
-  zIndex = "z-[10000]"
+  zIndex = "z-[10000]",
+  isFollowupMode = false
 }) {
   const isMountedRef = useRef(true);
   useEffect(() => {
@@ -138,8 +139,9 @@ export default function VisitFormModal({
       setFormData({
         ...initialBlankForm,
         CM_Lead_ID: targetLeadId,
-        CM_Sales_Executive_ID: (user?.CM_User_ID || user?.id) || "",
+        CM_Sales_Executive_ID: (isFollowupMode ? preselectedLead?.CM_Sales_Executive_ID : "") || (user?.CM_User_ID || user?.id) || "",
         CM_Visit_Date: new Date().toISOString().split('T')[0],
+        CM_Visit_Products: isFollowupMode ? (preselectedLead?.CM_Visit_Products || "") : "",
       });
 
       if (clientName) {
@@ -360,7 +362,7 @@ export default function VisitFormModal({
       });
 
       if (res.ok) {
-        toast.success(selectedVisit ? "Visit updated" : "Visit logged");
+        toast.success(selectedVisit ? "Visit updated" : isFollowupMode ? "Follow-up updated" : "Visit logged");
         onClose();
         if (onSuccess) onSuccess();
       } else {
@@ -382,7 +384,7 @@ export default function VisitFormModal({
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-800 text-white">
           <h2 className="text-lg font-bold flex items-center gap-2">
             <Activity className="h-5 w-5 text-indigo-400" />
-            {selectedVisit ? "Update Visit Log" : "Log New Client Visit"}
+            {selectedVisit ? "Update Visit Log" : isFollowupMode ? "Update Follow-up" : "Log New Client Visit"}
           </h2>
           <button onClick={onClose} className="hover:bg-white/10 p-1.5 rounded-sm transition-colors">
             <X className="h-5 w-5" />
@@ -677,7 +679,7 @@ export default function VisitFormModal({
               className="flex-[2] px-6 py-2.5 bg-blue-600 text-white font-bold rounded-sm hover:bg-blue-700 shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-2 text-sm"
             >
               {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              {selectedVisit ? "Update Log Entry" : "Save Visit Entry"}
+              {selectedVisit ? "Update Log Entry" : isFollowupMode ? "Update Follow-up" : "Save Visit Entry"}
             </button>
           </div>
         </form>

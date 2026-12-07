@@ -64,30 +64,25 @@ export async function GET(request: NextRequest) {
       privileges = rows as any[];
       fetchedMode = 'role';
     } else {
-      // Auto / Default: If user has user-specific privileges, use them; otherwise fallback to role privileges
-      const [userSpecificRows] = await connection.execute(
-        `SELECT 
-          pm.CM_ID,
-          pm.CM_Role_ID,
-          pm.CM_User_ID,
-          pm.CM_Nav_Link_ID,
-          nl.CM_Name,
-          nl.CM_Path,
-          nl.CM_Section,
-          nl.CM_Icon
-        FROM ccms_privilege_master pm
-        INNER JOIN ccms_nav_link nl ON pm.CM_Nav_Link_ID = nl.CM_Nav_Link_ID
-        WHERE pm.CM_User_ID = ?
-        ORDER BY nl.CM_Section, nl.CM_Name`,
-        [userId]
-      );
-
-      const userPrivs = userSpecificRows as any[];
-      if (userPrivs.length > 0) {
-        privileges = userPrivs;
-        fetchedMode = 'user';
-      } else {
-        const [roleRows] = await connection.execute(
+      // Auto / Default: Fetch user-specific and role privileges in parallel (1 round-trip instead of 2)
+      const [[userSpecificRows], [roleRows]] = await Promise.all([
+        connection.execute(
+          `SELECT 
+            pm.CM_ID,
+            pm.CM_Role_ID,
+            pm.CM_User_ID,
+            pm.CM_Nav_Link_ID,
+            nl.CM_Name,
+            nl.CM_Path,
+            nl.CM_Section,
+            nl.CM_Icon
+          FROM ccms_privilege_master pm
+          INNER JOIN ccms_nav_link nl ON pm.CM_Nav_Link_ID = nl.CM_Nav_Link_ID
+          WHERE pm.CM_User_ID = ?
+          ORDER BY nl.CM_Section, nl.CM_Name`,
+          [userId]
+        ),
+        connection.execute(
           `SELECT 
             pm.CM_ID,
             pm.CM_Role_ID,
@@ -102,7 +97,14 @@ export async function GET(request: NextRequest) {
           WHERE pm.CM_Role_ID = ? AND pm.CM_User_ID IS NULL
           ORDER BY nl.CM_Section, nl.CM_Name`,
           [roleId]
-        );
+        )
+      ]);
+
+      const userPrivs = userSpecificRows as any[];
+      if (userPrivs.length > 0) {
+        privileges = userPrivs;
+        fetchedMode = 'user';
+      } else {
         privileges = roleRows as any[];
         fetchedMode = 'role';
       }
@@ -114,7 +116,7 @@ export async function GET(request: NextRequest) {
       count: privileges.length,
       mode: fetchedMode
     });
-    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
     return res;
 
   } catch (error) {

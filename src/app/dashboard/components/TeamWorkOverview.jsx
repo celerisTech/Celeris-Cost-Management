@@ -66,7 +66,6 @@ export default function TeamWorkOverview() {
       accentBar: "bg-blue-500",
       textColor: "group-hover:text-blue-700",
       progressBg: "bg-blue-600",
-      description: "Frontend, backend, API integrations & bug fixes"
     },
     {
       id: "implementation",
@@ -78,7 +77,6 @@ export default function TeamWorkOverview() {
       accentBar: "bg-emerald-500",
       textColor: "group-hover:text-emerald-700",
       progressBg: "bg-emerald-500",
-      description: "On-site setup, configuration, deployment & testing"
     },
     {
       id: "customer-issues",
@@ -90,8 +88,7 @@ export default function TeamWorkOverview() {
       accentBar: "bg-rose-500",
       textColor: "group-hover:text-rose-700",
       progressBg: "bg-rose-500",
-      description: "Client ticket resolutions, bug reports & feature requests"
-    },
+     },
     {
       id: "franchise",
       name: "Franchise Hubs",
@@ -102,15 +99,23 @@ export default function TeamWorkOverview() {
       accentBar: "bg-amber-500",
       textColor: "group-hover:text-amber-700",
       progressBg: "bg-amber-500",
-      description: "Partner centers, client follow-ups & assigned staff tasks"
-    },
+     },
   ];
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full bg-white border border-slate-300 rounded-xs shadow-2xs overflow-hidden">
+      {/* Compact Header Bar (Sales Lead / Project Style) */}
+      <div className="px-3 py-2 bg-slate-50 border-b border-slate-300 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Layers className="w-4 h-4 text-[#A64D20]" />
+          <h2 className="text-xs font-bold text-[#A64D20] uppercase tracking-wider">
+            Team Work Overview
+          </h2>
+        </div>
+      </div>
 
-      {/* 4 Team Work Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      {/* 4 Compact Team Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-slate-100/40">
         {cards.map((card) => {
           const stats = data?.summary?.[card.id] || {
             total_tasks: 0,
@@ -123,95 +128,86 @@ export default function TeamWorkOverview() {
             members: []
           };
 
-
           return (
             <div
               key={card.id}
               onClick={() => router.push(card.path)}
-              className={`group relative bg-white rounded-2xl border ${card.borderColor} p-5 shadow-xs hover:shadow-lg transition-all duration-300 cursor-pointer overflow-hidden flex flex-col justify-between`}
+              className="group bg-white border border-slate-300 hover:border-blue-500 hover:bg-[#fff7fa]/30 rounded-xs transition-colors cursor-pointer flex flex-col justify-between overflow-hidden"
             >
-              {/* Top Accent Strip */}
-              <div className={`absolute top-0 left-0 right-0 h-1.5 ${card.accentBar}`} />
-
-              <div>
-                {/* Header: Icon, Arrow & Name */}
-                <div className="flex items-center justify-between mb-3">
-                  <div className={`w-11 h-11 rounded-xl border ${card.iconBg} flex items-center justify-center shadow-xs transition-transform duration-300 group-hover:scale-105`}>
+              {/* Card Header */}
+              <div className="p-3 pb-2.5 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className={`w-8 h-8 rounded-xs border ${card.iconBg} flex items-center justify-center shrink-0`}>
                     {card.icon}
                   </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider group-hover:text-slate-600 transition-colors">
-                      View
-                    </span>
-                    <div className="w-7 h-7 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 group-hover:text-slate-800 group-hover:bg-slate-100 transition-colors">
-                      <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-[#A64D20] transition-colors truncate">
+                      {card.name}
+                    </h3>
+                    <p className="text-[10px] text-slate-500 truncate">{card.description}</p>
                   </div>
                 </div>
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-600 shrink-0 mt-0.5">
+                  <span>View</span>
+                  <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </div>
 
-                {/* Team Name */}
-                <h3 className={`text-base font-bold text-gray-900 ${card.textColor} transition-colors tracking-tight leading-snug mb-3`}>
-                  {card.name}
-                </h3>
-
-                {/* Main Task Counter */}
-                <div className="bg-slate-50/70 border border-slate-100 rounded-xl p-3 mb-3">
-                  <div className="flex items-baseline justify-between mb-1.5">
-                    <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                      Total Tasks
-                    </span>
-                    <span className="text-2xl font-black text-slate-900 tracking-tight">
-                      {loading ? "..." : stats.total_tasks}
-                    </span>
-                  </div>
-
-                  {/* Task Status Breakdown Badges */}
-                  <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-slate-200/60 text-center">
-                    <div className="bg-blue-50/80 border border-blue-100 rounded-md py-1.5 px-2">
-                      <div className="text-[10px] font-semibold text-blue-700">Active</div>
-                      <div className="text-xs font-bold text-blue-900">{stats.in_progress_tasks}</div>
-                    </div>
-                    <div className="bg-amber-50/80 border border-amber-100 rounded-md py-1.5 px-2">
-                      <div className="text-[10px] font-semibold text-amber-700">Pending</div>
-                      <div className="text-xs font-bold text-amber-900">{stats.pending_tasks}</div>
-                    </div>
+              {/* Metrics Strip */}
+              <div className="grid grid-cols-3 border-y border-slate-200 bg-slate-50/70 text-center divide-x divide-slate-200">
+                <div className="py-2 px-1">
+                  <div className="text-[10px] font-bold text-slate-500 uppercase">Total</div>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    {loading ? "..." : stats.total_tasks}
                   </div>
                 </div>
+                <div className="py-2 px-1">
+                  <div className="text-[10px] font-bold text-blue-700 uppercase">Active</div>
+                  <div className="text-sm font-extrabold text-blue-700">
+                    {loading ? "..." : stats.in_progress_tasks}
+                  </div>
+                </div>
+                <div className="py-2 px-1">
+                  <div className="text-[10px] font-bold text-amber-700 uppercase">Pending</div>
+                  <div className="text-sm font-extrabold text-amber-700">
+                    {loading ? "..." : stats.pending_tasks}
+                  </div>
+                </div>
+              </div>
 
-                {/* Projects and Members Count */}
-                <div className={`grid ${card.id === "franchise" ? "grid-cols-1" : "grid-cols-2"} gap-2 text-xs text-slate-600 mb-3`}>
-                  {card.id !== "franchise" && (
-                    <div className="flex items-center gap-1.5 bg-white border border-slate-100 rounded-lg p-2">
-                      <FolderGit2 className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                      <span className="truncate">
-                        <strong>{stats.total_projects}</strong> Projects
-                      </span>
-                    </div>
+              {/* Footer: Projects, Members & Completion */}
+              <div className="p-2.5 space-y-2 bg-white">
+                <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  {card.id !== "franchise" ? (
+                    <span className="inline-flex items-center gap-1">
+                      <FolderGit2 className="w-3 h-3 text-slate-400" />
+                      <strong>{stats.total_projects}</strong> Projects
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Building2 className="w-3 h-3 text-slate-400" />
+                      Franchise Hubs
+                    </span>
                   )}
-                  <div className="flex items-center gap-1.5 bg-white border border-slate-100 rounded-lg p-2">
-                    <Users className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                    <span className="truncate">
-                      <strong>{stats.total_members}</strong> Members
-                    </span>
-                  </div>
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="w-3 h-3 text-slate-400" />
+                    <strong>{stats.total_members}</strong> Members
+                  </span>
                 </div>
 
-                {/* Progress bar */}
                 <div>
-                  <div className="flex justify-between items-center text-[11px] mb-1">
-                    <span className="text-slate-500 font-medium">Completion Rate</span>
+                  <div className="flex justify-between items-center text-[10px] mb-1">
+                    <span className="text-slate-500 font-semibold uppercase">Completion</span>
                     <span className="font-bold text-slate-800">{stats.completion_rate}%</span>
                   </div>
-                  <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="w-full h-1.5 bg-slate-200 rounded-xs overflow-hidden">
                     <div
-                      className={`h-full ${card.progressBg} transition-all duration-700 ease-out rounded-full`}
+                      className={`h-full ${card.progressBg} transition-all duration-500`}
                       style={{ width: `${Math.min(stats.completion_rate, 100)}%` }}
                     />
                   </div>
                 </div>
               </div>
-
             </div>
           );
         })}

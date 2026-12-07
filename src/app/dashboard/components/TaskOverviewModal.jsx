@@ -198,204 +198,121 @@ export default function TaskOverviewModal({ isOpen, onClose }) {
 
             const dateRangeLabel = `${format(startDate, "dd-MMM-yyyy")} to ${format(endDate, "dd-MMM-yyyy")}`;
 
-            if (activeTab === "history") {
-                // Sheet 1: Work History
-                const wsData = [
-                    ["WORK HISTORY REPORT"],
-                    ["Date Range:", dateRangeLabel],
-                    ["Project Filter:", filterProject],
-                    ["Engineer Filter:", filterEngineer],
-                    ["Status Filter:", filterStatus],
-                    ["Total Records:", filteredData.length],
-                    [],
-                    [
-                        "S.No",
-                        "Update Date",
-                        "Task Name",
-                        "Project",
-                        "Engineer",
-                        "Status",
-                        "Work Hours",
-                        "Update / Remarks",
-                        "Update Date & Time",
-                        "Task Assign Date",
-                        "Task Due Date"
-                    ]
+            const tableHeaders = [
+                "S.No",
+                "Project Name",
+                "Task Name",
+                "Handle by",
+                "On date",
+                "Working date",
+                "Due date",
+                "Finish date",
+                "Status",
+                "Remarks"
+            ];
+
+            const colWidths = [
+                { wch: 6 },
+                { wch: 26 },
+                { wch: 32 },
+                { wch: 22 },
+                { wch: 15 },
+                { wch: 15 },
+                { wch: 15 },
+                { wch: 15 },
+                { wch: 16 },
+                { wch: 45 }
+            ];
+
+            const buildRow = (item, idx) => {
+                const statusVal = activeTab === "history"
+                    ? (item.CM_Status || "Pending")
+                    : (item.Latest_Status || "Pending");
+                const finishRaw = activeTab === "history"
+                    ? (item.CM_Status === "Completed" ? item.CM_Update_Date : null)
+                    : (item.Latest_Status === "Completed" ? item.Latest_Update_Date : null);
+                const remarksVal = activeTab === "history"
+                    ? (item.CM_Remarks || "-")
+                    : (item.Latest_Remarks || "-");
+
+                return [
+                    idx + 1,
+                    item.CM_Project_Name || "-",
+                    item.CM_Task_Name || "-",
+                    item.Engineer_Name || "Unassigned",
+                    formatDateSafe(item.CM_Assign_Date, "dd-MMM-yyyy"),
+                    formatDateSafe(item.CM_Working_Date, "dd-MMM-yyyy"),
+                    formatDateSafe(item.CM_Due_Date, "dd-MMM-yyyy"),
+                    formatDateSafe(finishRaw, "dd-MMM-yyyy"),
+                    statusVal,
+                    remarksVal
                 ];
+            };
 
-                filteredData.forEach((item, idx) => {
-                    wsData.push([
-                        idx + 1,
-                        formatDateSafe(item.CM_Update_Date, "dd-MMM-yyyy"),
-                        item.CM_Task_Name || "-",
-                        item.CM_Project_Name || "-",
-                        item.Engineer_Name || "Unassigned",
-                        item.CM_Status || "Pending",
-                        item.CM_Work_Hours != null ? item.CM_Work_Hours : "-",
-                        item.CM_Remarks || "-",
-                        formatDateSafe(item.CM_Uploaded_At, "dd-MMM-yyyy hh:mm a"),
-                        formatDateSafe(item.CM_Assign_Date, "dd-MMM-yyyy"),
-                        formatDateSafe(item.CM_Due_Date, "dd-MMM-yyyy")
-                    ]);
-                });
-
-                const ws = XLSX.utils.aoa_to_sheet(wsData);
-                ws['!cols'] = [
-                    { wch: 6 },
-                    { wch: 14 },
-                    { wch: 30 },
-                    { wch: 25 },
-                    { wch: 22 },
-                    { wch: 15 },
-                    { wch: 12 },
-                    { wch: 45 },
-                    { wch: 24 },
-                    { wch: 16 },
-                    { wch: 16 }
-                ];
-
-                XLSX.utils.book_append_sheet(wb, ws, "Work History");
-
-                // If tasks are also loaded, add as Sheet 2
-                if (tasks && tasks.length > 0) {
-                    const taskWsData = [
-                        ["TASK OVERVIEW"],
-                        ["Date Range:", dateRangeLabel],
-                        [],
-                        [
-                            "S.No",
-                            "Task Name",
-                            "Project",
-                            "Engineer",
-                            "Start Date",
-                            "Due Date",
-                            "Latest Status",
-                            "No of Days"
-                        ]
-                    ];
-                    tasks.forEach((t, i) => {
-                        taskWsData.push([
-                            i + 1,
-                            t.CM_Task_Name || "-",
-                            t.CM_Project_Name || "-",
-                            t.Engineer_Name || "Unassigned",
-                            formatDateSafe(t.CM_Assign_Date, "dd-MMM-yyyy"),
-                            formatDateSafe(t.CM_Due_Date, "dd-MMM-yyyy"),
-                            t.Latest_Status || "Pending",
-                            calculateNoOfDays(t.CM_Assign_Date, t.CM_Due_Date)
-                        ]);
-                    });
-                    const taskWs = XLSX.utils.aoa_to_sheet(taskWsData);
-                    taskWs['!cols'] = [
-                        { wch: 6 },
-                        { wch: 32 },
-                        { wch: 26 },
-                        { wch: 22 },
-                        { wch: 15 },
-                        { wch: 15 },
-                        { wch: 16 },
-                        { wch: 14 }
-                    ];
-                    XLSX.utils.book_append_sheet(wb, taskWs, "Tasks Overview");
+            const usedSheetNames = new Set(["overall"]);
+            const makeUniqueSheetName = (rawName) => {
+                const cleaned = (rawName || "Unassigned")
+                    .replace(/[\\/?*\[\]:]/g, " ")
+                    .trim() || "Unassigned";
+                let candidate = cleaned.slice(0, 31);
+                let counter = 2;
+                while (usedSheetNames.has(candidate.toLowerCase())) {
+                    const suffix = `_${counter}`;
+                    candidate = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`;
+                    counter++;
                 }
+                usedSheetNames.add(candidate.toLowerCase());
+                return candidate;
+            };
 
-                const fileName = `Work_History_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
-                XLSX.writeFile(wb, fileName);
-            } else {
-                // Sheet 1: Tasks Overview
-                const wsData = [
-                    ["TASK OVERVIEW REPORT"],
-                    ["Date Range:", dateRangeLabel],
-                    ["Project Filter:", filterProject],
-                    ["Engineer Filter:", filterEngineer],
-                    ["Status Filter:", filterStatus],
-                    ["Total Tasks:", filteredData.length],
-                    [],
-                    [
-                        "S.No",
-                        "Task Name",
-                        "Project",
-                        "Engineer",
-                        "Start Date",
-                        "Due Date",
-                        "Latest Status",
-                        "No of Days"
-                    ]
-                ];
+            // Sheet 1: Overall
+            const overallWsData = [
+                [activeTab === "history" ? "WORK HISTORY REPORT - OVERALL" : "TASK OVERVIEW REPORT - OVERALL"],
+                ["Date Range:", dateRangeLabel],
+                ["Project Filter:", filterProject],
+                ["Engineer Filter:", filterEngineer],
+                ["Status Filter:", filterStatus],
+                ["Total Records:", filteredData.length],
+                [],
+                tableHeaders,
+                ...filteredData.map((item, idx) => buildRow(item, idx))
+            ];
 
-                filteredData.forEach((task, idx) => {
-                    wsData.push([
-                        idx + 1,
-                        task.CM_Task_Name || "-",
-                        task.CM_Project_Name || "-",
-                        task.Engineer_Name || "Unassigned",
-                        formatDateSafe(task.CM_Assign_Date, "dd-MMM-yyyy"),
-                        formatDateSafe(task.CM_Due_Date, "dd-MMM-yyyy"),
-                        task.Latest_Status || "Pending",
-                        calculateNoOfDays(task.CM_Assign_Date, task.CM_Due_Date)
-                    ]);
-                });
+            const overallWs = XLSX.utils.aoa_to_sheet(overallWsData);
+            overallWs['!cols'] = colWidths;
+            XLSX.utils.book_append_sheet(wb, overallWs, "Overall");
 
-                const ws = XLSX.utils.aoa_to_sheet(wsData);
-                ws['!cols'] = [
-                    { wch: 6 },
-                    { wch: 32 },
-                    { wch: 26 },
-                    { wch: 22 },
-                    { wch: 15 },
-                    { wch: 15 },
-                    { wch: 16 },
-                    { wch: 14 }
-                ];
-
-                XLSX.utils.book_append_sheet(wb, ws, "Tasks Overview");
-
-                // If history is loaded, add as Sheet 2
-                if (history && history.length > 0) {
-                    const histWsData = [
-                        ["WORK HISTORY"],
-                        ["Date Range:", dateRangeLabel],
-                        [],
-                        [
-                            "S.No",
-                            "Update Date",
-                            "Task Name",
-                            "Project",
-                            "Engineer",
-                            "Status",
-                            "Work Hours",
-                            "Update / Remarks"
-                        ]
-                    ];
-                    history.forEach((h, i) => {
-                        histWsData.push([
-                            i + 1,
-                            formatDateSafe(h.CM_Update_Date, "dd-MMM-yyyy"),
-                            h.CM_Task_Name || "-",
-                            h.CM_Project_Name || "-",
-                            h.Engineer_Name || "Unassigned",
-                            h.CM_Status || "Pending",
-                            h.CM_Work_Hours != null ? h.CM_Work_Hours : "-",
-                            h.CM_Remarks || "-"
-                        ]);
-                    });
-                    const histWs = XLSX.utils.aoa_to_sheet(histWsData);
-                    histWs['!cols'] = [
-                        { wch: 6 },
-                        { wch: 14 },
-                        { wch: 30 },
-                        { wch: 25 },
-                        { wch: 22 },
-                        { wch: 15 },
-                        { wch: 12 },
-                        { wch: 45 }
-                    ];
-                    XLSX.utils.book_append_sheet(wb, histWs, "Work History");
+            // Engineer-wise separate sheets
+            const engineerMap = new Map();
+            filteredData.forEach((item) => {
+                const engName = (item.Engineer_Name || "Unassigned").trim() || "Unassigned";
+                if (!engineerMap.has(engName)) {
+                    engineerMap.set(engName, []);
                 }
+                engineerMap.get(engName).push(item);
+            });
 
-                const fileName = `Task_Overview_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
-                XLSX.writeFile(wb, fileName);
-            }
+            const sortedEngineers = Array.from(engineerMap.entries()).sort((a, b) =>
+                a[0].localeCompare(b[0])
+            );
+
+            sortedEngineers.forEach(([engName, engItems]) => {
+                const engWsData = [
+                    ["Engineer Name:", engName],
+                    ["Date Range:", dateRangeLabel],
+                    ["Total Records:", engItems.length],
+                    [],
+                    tableHeaders,
+                    ...engItems.map((item, idx) => buildRow(item, idx))
+                ];
+                const engWs = XLSX.utils.aoa_to_sheet(engWsData);
+                engWs['!cols'] = colWidths;
+                XLSX.utils.book_append_sheet(wb, engWs, makeUniqueSheetName(engName));
+            });
+
+            const filePrefix = activeTab === "history" ? "Work_History" : "Task_Overview";
+            const fileName = `${filePrefix}_${format(startDate, "yyyy-MM-dd")}_to_${format(endDate, "yyyy-MM-dd")}.xlsx`;
+            XLSX.writeFile(wb, fileName);
         } catch (error) {
             console.error("Error exporting to Excel:", error);
             alert("Failed to export Excel file: " + (error?.message || error));
