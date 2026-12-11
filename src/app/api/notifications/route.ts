@@ -130,20 +130,27 @@ export async function POST(request: NextRequest) {
       return res;
     }
 
-    // Insert individual notification for each user
-    const notificationIds: string[] = [];
+    // Batch insert notifications for all users in a single DB round-trip
+    const notificationIds: string[] = userArray.map(
+      () => `NOTIF_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    );
 
-    for (const userId of userArray) {
-      const notificationId = `NOTIF_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    if (userArray.length > 0) {
+      const insertPlaceholders = userArray.map(() => '(?, ?, ?, ?, ?, NOW())').join(', ');
+      const insertValues = userArray.flatMap((userId: string) => [
+        userId,
+        senderId,
+        message,
+        imagePath,
+        0,
+      ]);
 
       await db.execute(
         `INSERT INTO ccms_notifications 
-         ( CM_User_ID, CM_Sender_ID, CM_Message, CM_Image, CM_Is_Read, CM_Notification_Date) 
-         VALUES (?, ?, ?, ?, ?, NOW())`,
-        [userId, senderId, message, imagePath, 0]
+         (CM_User_ID, CM_Sender_ID, CM_Message, CM_Image, CM_Is_Read, CM_Notification_Date) 
+         VALUES ${insertPlaceholders}`,
+        insertValues
       );
-
-      notificationIds.push(notificationId);
     }
 
     console.log('Notifications created successfully:', notificationIds);
@@ -226,19 +233,33 @@ export async function GET(request: NextRequest) {
 
     console.log(`Found ${notifications.length} notifications`);
 
-    // For all notifications, fetch replies
-    for (let notification of notifications) {
-      const [repliesResult] = await db.execute(
+    // Fetch all replies for all notifications in 1 single query (eliminates N+1 loop)
+    if (notifications.length > 0) {
+      const notifIds = notifications.map((n) => n.CM_Notification_ID);
+      const replyPlaceholders = notifIds.map(() => '?').join(',');
+      const [allRepliesResult] = await db.execute(
         `SELECT r.*, u.CM_Full_Name as sender_name
          FROM ccms_notification_replies r
          LEFT JOIN ccms_users u ON r.CM_Sender_ID = u.CM_User_ID
-         WHERE r.CM_Notification_ID = ?
+         WHERE r.CM_Notification_ID IN (${replyPlaceholders})
          ORDER BY r.CM_Reply_Date ASC`,
-        [notification.CM_Notification_ID]
+        notifIds
       );
 
-      // Type cast the replies result
-      notification.replies = repliesResult as Reply[];
+      const repliesByNotif = new Map<string, Reply[]>();
+      for (const reply of allRepliesResult as Reply[]) {
+        const key = String((reply as any).CM_Notification_ID);
+        let list = repliesByNotif.get(key);
+        if (!list) {
+          list = [];
+          repliesByNotif.set(key, list);
+        }
+        list.push(reply);
+      }
+
+      for (const notification of notifications) {
+        notification.replies = repliesByNotif.get(String(notification.CM_Notification_ID)) || [];
+      }
     }
 
     const res = NextResponse.json({

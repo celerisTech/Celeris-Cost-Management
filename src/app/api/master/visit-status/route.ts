@@ -1,22 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getDb from '@/app/utils/db';
+import { cachedJson, invalidateApiCache } from '@/app/utils/apiCache';
 
 export async function GET(request: NextRequest) {
   try {
-    const db = await getDb();
     const url = new URL(request.url);
     const activeOnly = url.searchParams.get('active') === 'true';
 
-    let query = `SELECT * FROM ccms_visit_status_type`;
-    if (activeOnly) {
-      query += ` WHERE Is_Active = 1`;
-    }
-    query += ` ORDER BY Status_ID ASC`;
-
-    const [rows] = await db.execute(query);
-    const res = NextResponse.json({ success: true, data: rows }, { status: 200 });
-    res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    return res;
+    return await cachedJson(
+      `visit-status:${activeOnly ? 'active' : 'all'}`,
+      5 * 60_000,
+      async () => {
+        const db = await getDb();
+        let query = `SELECT * FROM ccms_visit_status_type`;
+        if (activeOnly) {
+          query += ` WHERE Is_Active = 1`;
+        }
+        query += ` ORDER BY Status_ID ASC`;
+        const [rows] = await db.execute(query);
+        return { success: true, data: rows };
+      },
+      'public, max-age=60, stale-while-revalidate=300'
+    );
   } catch (error: any) {
     console.error('[visit-status GET]', error);
     return NextResponse.json({ error: 'Failed to fetch visit statuses' }, { status: 500 });
@@ -38,6 +43,7 @@ export async function POST(request: NextRequest) {
       [Status_Name, Color_Code || 'blue', Is_Active !== undefined ? Is_Active : 1]
     );
 
+    invalidateApiCache('visit-status:');
     return NextResponse.json({ success: true, Status_ID: result.insertId }, { status: 201 });
   } catch (error: any) {
     console.error('[visit-status POST]', error);
@@ -75,6 +81,7 @@ export async function PUT(request: NextRequest) {
         await db.execute(`UPDATE ccms_sales_visit SET CM_Visit_Status = ? WHERE CM_Visit_Status = ?`, [Status_Name, oldName]);
     }
 
+    invalidateApiCache('visit-status:');
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error: any) {
     console.error('[visit-status PUT]', error);

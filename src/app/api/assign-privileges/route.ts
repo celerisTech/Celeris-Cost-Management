@@ -86,13 +86,23 @@ export async function POST(request: NextRequest) {
           [userId]
         );
 
-        // Insert new user-specific privileges
-        for (const navLinkId of navLinkIds) {
+        // Batch insert new user-specific privileges in 1 round-trip
+        if (navLinkIds.length > 0) {
+          const placeholders = navLinkIds.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+          const values = navLinkIds.flatMap((navLinkId: any) => [
+            roleId,
+            userId,
+            navLinkId,
+            createdBy,
+            currentTime,
+            createdBy,
+            currentTime,
+          ]);
           await connection.execute(
             `INSERT INTO ccms_privilege_master 
              (CM_Role_ID, CM_User_ID, CM_Nav_Link_ID, CM_Created_By, CM_Created_At, CM_Uploaded_By, CM_Uploaded_At) 
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [roleId, userId, navLinkId, createdBy, currentTime, createdBy, currentTime]
+             VALUES ${placeholders}`,
+            values
           );
         }
       } else {
@@ -110,13 +120,22 @@ export async function POST(request: NextRequest) {
           );
         }
 
-        // Insert new role-level privileges
-        for (const navLinkId of navLinkIds) {
+        // Batch insert new role-level privileges in 1 round-trip
+        if (navLinkIds.length > 0) {
+          const placeholders = navLinkIds.map(() => '(?, NULL, ?, ?, ?, ?, ?)').join(', ');
+          const values = navLinkIds.flatMap((navLinkId: any) => [
+            roleId,
+            navLinkId,
+            createdBy,
+            currentTime,
+            createdBy,
+            currentTime,
+          ]);
           await connection.execute(
             `INSERT INTO ccms_privilege_master 
              (CM_Role_ID, CM_User_ID, CM_Nav_Link_ID, CM_Created_By, CM_Created_At, CM_Uploaded_By, CM_Uploaded_At) 
-             VALUES (?, NULL, ?, ?, ?, ?, ?)`,
-            [roleId, navLinkId, createdBy, currentTime, createdBy, currentTime]
+             VALUES ${placeholders}`,
+            values
           );
         }
       }
