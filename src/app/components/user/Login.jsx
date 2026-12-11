@@ -24,6 +24,11 @@ const Login = () => {
     mobileNumber: '',
   });
 
+  // Prefetch dashboard route on mount for instant post-login navigation
+  useEffect(() => {
+    router.prefetch('/dashboard');
+  }, [router]);
+
   // Check if user is already logged in and redirect if needed
   useEffect(() => {
     const checkAuthentication = async () => {
@@ -91,7 +96,6 @@ const Login = () => {
       });
 
       const data = await response.json();
-      console.log('Login API Response:', data);
 
       if (!response.ok) {
         toast(data.error || 'Invalid login credentials.', {
@@ -107,76 +111,64 @@ const Login = () => {
       // ✅ Save user in auth store
       setUser(data.user);
 
-      // 🔥 Fetch allowed nav-links for this user
-      try {
-        const navRes = await fetch(`/api/nav-links?userId=${data.user.CM_User_ID}`, {
-          method: 'GET',
-          credentials: 'include',
-        });
-        const navData = await navRes.json();
-
-        if (navData.success) {
-          setNavLinks(navData.data);
-
-          // Redirect to first allowed page or dashboard
-          let firstLink = '/dashboard';
-          if (data.user.CM_Role_ID === "ROL000003") {
-            // Find the 'Assigned Projects' link
-            let assignedLink = null;
-            for (const section in navData.data) {
-              const link = navData.data[section].find(l => l.label === "Assigned Projects");
-              if (link) {
-                assignedLink = link.href;
-                break;
-              }
+      // Resolve nav links (already embedded in login response to avoid a 2nd round-trip)
+      const resolveFirstLink = (linksMap) => {
+        let firstLink = '/dashboard';
+        if (data.user.CM_Role_ID === "ROL000003") {
+          let assignedLink = null;
+          for (const section in linksMap) {
+            const link = linksMap[section]?.find((l) => l.label === "Assigned Projects");
+            if (link) {
+              assignedLink = link.href;
+              break;
             }
-            firstLink = assignedLink || navData.data[Object.keys(navData.data)[0]]?.[0]?.href || '/dashboard';
-          } else {
-            const firstSection = Object.keys(navData.data)[0];
-            firstLink = navData.data[firstSection]?.[0]?.href || '/dashboard';
           }
-
-          // Success notification
-          toast('Login successful', {
-            duration: 3000,
-            position: 'top-center',
-            icon: '✅',
-            style: { background: '#333', color: '#fff' },
-          });
-
-          // Reset form
-          setFormData({ password: '', mobileNumber: '' });
-
-          // Redirect after notification shows
-          setTimeout(() => {
-            router.push(firstLink);
-          }, 500);
+          firstLink = assignedLink || linksMap[Object.keys(linksMap)[0]]?.[0]?.href || '/dashboard';
         } else {
-          // Fallback to dashboard if nav links couldn't be loaded
-          toast('Login successful', {
-            duration: 3000,
-            position: 'top-center',
-            icon: '✅',
-            style: { background: '#333', color: '#fff' },
-          });
-
-          setTimeout(() => {
-            router.push('/dashboard');
-          }, 500);
+          const firstSection = Object.keys(linksMap)[0];
+          firstLink = linksMap[firstSection]?.[0]?.href || '/dashboard';
         }
-      } catch (err) {
-        console.error('Failed to load nav links:', err);
+        return firstLink;
+      };
+
+      try {
+        let navLinksMap = data.navLinks;
+
+        if (!navLinksMap) {
+          const navRes = await fetch(`/api/nav-links?userId=${data.user.CM_User_ID}`, {
+            method: 'GET',
+            credentials: 'include',
+          });
+          const navData = await navRes.json();
+          if (navData.success) {
+            navLinksMap = navData.data;
+          }
+        }
 
         toast('Login successful', {
-          duration: 3000,
+          duration: 2500,
           position: 'top-center',
           icon: '✅',
           style: { background: '#333', color: '#fff' },
         });
 
-        setTimeout(() => {
+        setFormData({ password: '', mobileNumber: '' });
+
+        if (navLinksMap) {
+          setNavLinks(navLinksMap);
+          router.push(resolveFirstLink(navLinksMap));
+        } else {
           router.push('/dashboard');
-        }, 500);
+        }
+      } catch (err) {
+        console.error('Failed to load nav links:', err);
+        toast('Login successful', {
+          duration: 2500,
+          position: 'top-center',
+          icon: '✅',
+          style: { background: '#333', color: '#fff' },
+        });
+        router.push('/dashboard');
       }
     } catch (error) {
       console.error('Login error:', error);

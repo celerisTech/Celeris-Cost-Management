@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useAuthStore } from "../store/useAuthScreenStore";
 import StatsCards from "./components/StatsCards";
 import ProjectProgressDashboard from "./components/ProjectProgressDashboard";
-import ProjectCostReport from "./components/BudgetVsExpenses";
 import RotatingText from "./components/RotatingText";
-import TaskOverviewModal from "./components/TaskOverviewModal";
-import TaskReports from "./components/TaskReports";
-import TeamWorkOverview from "./components/TeamWorkOverview";
 import { ClipboardList } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+const TaskOverviewModal = dynamic(() => import("./components/TaskOverviewModal"), { ssr: false });
+const TaskReports = dynamic(() => import("./components/TaskReports"), { ssr: false });
+const TeamWorkOverview = dynamic(() => import("./components/TeamWorkOverview"), { ssr: false });
 
 export default function DashboardPage() {
   const { user, setUser } = useAuthStore();

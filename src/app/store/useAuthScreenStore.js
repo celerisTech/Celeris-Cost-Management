@@ -41,8 +41,8 @@ export const useAuthStore = create(
         if (!state.navLinks || Object.keys(state.navLinks).length === 0) return true;
         if (!state.navLinksTimestamp) return true;
 
-        // Consider links stale after 1 hour (adjust time as needed)
-        const STALE_THRESHOLD = 10 * 1000; // 10 seconds in ms
+        // Consider links stale after 15 minutes (prevents hammering /api/nav-links at scale)
+        const STALE_THRESHOLD = 15 * 60 * 1000;
         return Date.now() - state.navLinksTimestamp > STALE_THRESHOLD;
       },
 

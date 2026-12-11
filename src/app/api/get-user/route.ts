@@ -1,24 +1,59 @@
 import { NextRequest, NextResponse } from "next/server";
 import getDb from "../../utils/db";
-import bcrypt from "bcryptjs";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { RowDataPacket } from "mysql2";
+import { getJwtSecret } from "../../utils/auth";
+import { rateLimit } from "../../utils/rateLimit";
+import { getCachedCompany, getGroupedNavLinks } from "../../utils/navLinksCache";
 
 interface UserRow extends RowDataPacket {
   CM_User_ID: string;
   CM_Phone_Number: string;
   CM_Password: string;
   CM_Company_ID: string;
+  CM_Role_ID: string;
+  CM_Is_Active: string | number;
+  CM_Full_Name?: string;
+  CM_Email?: string;
+  CM_Photo?: string;
 }
 
-export async function POST(request: NextRequest) {
-  const { mobile, action, password } = await request.json();
-  const db = await getDb();
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS || 10);
 
+export async function POST(request: NextRequest) {
   try {
+    const body = await request.json();
+    const { mobile, action, password } = body;
+
+    if (!action) {
+      return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    }
+
+    // Rate-limit auth endpoints per IP + mobile (safe for shared office Wi-Fi / NAT)
+    if (action === "login" || action === "check_mobile") {
+      const ip =
+        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+        request.headers.get("x-real-ip") ||
+        "anon";
+      const limitResult = rateLimit(request, {
+        limit: 15,
+        windowMs: 60 * 1000,
+        identifier: `auth:${action}:${ip}:${mobile || "none"}`,
+      });
+      if (limitResult.isRateLimited && limitResult.errorResponse) {
+        return limitResult.errorResponse;
+      }
+    }
+
+    const db = await getDb();
+
     if (action === "check_mobile") {
-      const [existing] = await db.query<UserRow[]>(
-        "SELECT * FROM ccms_users WHERE CM_Phone_Number = ?",
+      const [existing] = await db.execute<UserRow[]>(
+        `SELECT CM_User_ID, CM_Phone_Number, CM_Full_Name, CM_Email, CM_Company_ID, CM_Role_ID, CM_Is_Active
+         FROM ccms_users
+         WHERE CM_Phone_Number = ?
+         LIMIT 1`,
         [mobile]
       );
 
@@ -27,29 +62,35 @@ export async function POST(request: NextRequest) {
           { error: "Your Mobile Number Not Registered" },
           { status: 400 }
         );
-        res.headers.set('Cache-Control', 'no-store');
+        res.headers.set("Cache-Control", "no-store");
         return res;
       }
       const res = NextResponse.json({ success: true, user: existing[0] });
-      res.headers.set('Cache-Control', 'no-store');
+      res.headers.set("Cache-Control", "no-store");
       return res;
-    }
-
-    else if (action === "set_password") {
-      const hash = await bcrypt.hash(password, 12);
-      await db.query(
-        "UPDATE ccms_users SET CM_Password = ? WHERE CM_Phone_Number = ?",
+    } else if (action === "set_password") {
+      const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      await db.execute(
+        "UPDATE ccms_users SET CM_Password = ? WHERE CM_Phone_Number = ? LIMIT 1",
         [hash, mobile]
       );
       const res = NextResponse.json({ success: true });
-      res.headers.set('Cache-Control', 'no-store');
+      res.headers.set("Cache-Control", "no-store");
       return res;
-    }
+    } else if (action === "login") {
+      if (!mobile || !password) {
+        return NextResponse.json(
+          { error: "Mobile number and password are required." },
+          { status: 400 }
+        );
+      }
 
-    else if (action === "login") {
-      // 1. Find user
-      const [existing] = await db.query<UserRow[]>(
-        "SELECT * FROM ccms_users WHERE CM_Phone_Number = ?",
+      // 1. Single indexed point-lookup on CM_Phone_Number
+      const [existing] = await db.execute<UserRow[]>(
+        `SELECT *
+         FROM ccms_users
+         WHERE CM_Phone_Number = ?
+         LIMIT 1`,
         [mobile]
       );
 
@@ -60,10 +101,10 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const user = existing[0] as any;
+      const rawUser = existing[0] as any;
 
-      // 2. Check active status: only active users can log in
-      const statusStr = String(user.CM_Is_Active || "").toLowerCase();
+      // 2. Check active status before expensive bcrypt comparison
+      const statusStr = String(rawUser.CM_Is_Active || "").toLowerCase();
       if (statusStr !== "active" && statusStr !== "1" && statusStr !== "true") {
         return NextResponse.json(
           { error: "Your account is inactive. Please contact your administrator." },
@@ -71,8 +112,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 3. Check password
-      const isMatch = await bcrypt.compare(password, user.CM_Password);
+      // 3. Run bcrypt.compare in parallel with cached company & navLinks lookups
+      //    so DB/cache I/O adds zero extra latency on top of password verification!
+      const [isMatch, company, navLinks] = await Promise.all([
+        bcrypt.compare(password, rawUser.CM_Password),
+        getCachedCompany(rawUser.CM_Company_ID),
+        getGroupedNavLinks(rawUser.CM_User_ID, rawUser.CM_Role_ID).catch(() => null),
+      ]);
+
       if (!isMatch) {
         return NextResponse.json(
           { error: "Invalid login credentials." },
@@ -80,50 +127,38 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // 3. Get company details
-      const [companyRows] = await db.query(
-        `SELECT 
-            c.CM_Company_ID,
-            c.CM_Company_Code,
-            c.CM_Company_Name,
-            c.CM_Address,
-            c.CM_Email AS company_email,
-            c.CM_Company_Phone,
-            c.CM_Created_At,
-            c.CM_Company_Logo,
-            c.CM_Company_Owner,
-            c.CM_Company_Type,
-            c.CM_Is_Status
-         FROM ccms_companies c
-         WHERE c.CM_Company_ID = ?`,
-        [user.CM_Company_ID]
-      );
-
-      if (!Array.isArray(companyRows) || companyRows.length === 0) {
+      if (!company) {
         return NextResponse.json(
           { error: "Company not found." },
           { status: 404 }
         );
       }
 
-      const company = companyRows[0];
-
-      // 4. Merge user + company
+      // 4. Strip password hash before returning user object
+      const { CM_Password: _removed, ...safeUser } = rawUser;
       const userWithCompany = {
-        ...user,
+        ...safeUser,
         company,
       };
 
       // 5. Create JWT token
       const token = jwt.sign(
-        { id: user.CM_User_ID, mobile: user.CM_Phone_Number },
-        process.env.JWT_SECRET!,
+        {
+          id: rawUser.CM_User_ID,
+          mobile: rawUser.CM_Phone_Number,
+          companyId: rawUser.CM_Company_ID,
+          role: rawUser.CM_Role_ID,
+        },
+        getJwtSecret(),
         { expiresIn: "1d" }
       );
 
-      // ✅ Create response and set cookie
       const res = NextResponse.json(
-        { success: true, user: userWithCompany },
+        {
+          success: true,
+          user: userWithCompany,
+          navLinks: navLinks || undefined,
+        },
         { status: 200 }
       );
 
@@ -136,13 +171,12 @@ export async function POST(request: NextRequest) {
         path: "/",
         maxAge: 60 * 60 * 24, // 1 day
       });
+      res.headers.set("Cache-Control", "no-store");
 
       return res;
-    }
-
-    else {
+    } else {
       const res = NextResponse.json({ error: "Invalid action" }, { status: 400 });
-      res.headers.set('Cache-Control', 'no-store');
+      res.headers.set("Cache-Control", "no-store");
       return res;
     }
   } catch (error: any) {
@@ -151,7 +185,7 @@ export async function POST(request: NextRequest) {
       { error: "Failed to login route" },
       { status: 500 }
     );
-    res.headers.set('Cache-Control', 'no-store');
+    res.headers.set("Cache-Control", "no-store");
     return res;
   }
 }

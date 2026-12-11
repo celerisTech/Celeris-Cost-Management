@@ -1,5 +1,4 @@
 "use client";
-import LoadingState from "@/app/components/LoadingState";
 
 import {
   Eye,
@@ -8,14 +7,13 @@ import {
   Loader2,
   Phone,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Signup from "./user/Signup";
 import { useAuthScreenStore } from "../store/useAuthScreenStore";
 import Login from "./user/Login";
 import toast from "react-hot-toast";
 
 function LoginScreen() {
-  const [isLoaded, setIsLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
@@ -32,16 +30,6 @@ function LoginScreen() {
 
   const currentScreen = useAuthScreenStore((state) => state.currentScreen);
   const setCurrentScreen = useAuthScreenStore((state) => state.setCurrentScreen);
-
-  useEffect(() => {
-    const initTimer = setTimeout(() => {
-      setIsLoaded(true);
-    }, 150);
-
-    return () => {
-      clearTimeout(initTimer);
-    };
-  }, []);
 
   const handleForgotPasswordSubmit = async (e) => {
     e.preventDefault();
@@ -331,20 +319,6 @@ function LoginScreen() {
       </div>
     );
   };
-
-  if (!isLoaded) {
-    return (
-      <div
-        className="flex justify-center items-center min-h-screen bg-cover bg-center bg-no-repeat relative"
-        style={{ backgroundImage: "url('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRNbzqAgLtnZpm4eOIEdEXBywel5cKBNIrleq8yxF5mig&s=10')" }}
-      >
-        <div className="absolute inset-0 bg-slate-950/55" />
-        <div className="relative z-10 w-full">
-          <LoadingState message="Loading..." />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div

@@ -37,17 +37,18 @@ async function getDb(): Promise<mysql.Pool> {
 
   if (needsPool) {
     const isProd = process.env.NODE_ENV === 'production';
-    const defaultPoolSize = isProd ? 5 : 15;
+    const defaultPoolSize = isProd ? 50 : 25;
+    const poolSize = Number(process.env.DB_POOL_SIZE || defaultPoolSize);
     const config: DbConfig = {
       host: (!process.env.DB_HOST || process.env.DB_HOST === 'localhost') ? '127.0.0.1' : process.env.DB_HOST,
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASSWORD || '',
       database: process.env.DB_NAME || 'celeris_ccms',
       waitForConnections: true,
-      connectionLimit: Number(process.env.DB_POOL_SIZE || defaultPoolSize),
-      maxIdle: Number(process.env.DB_POOL_SIZE || defaultPoolSize),
-      idleTimeout: 30000,
-      queueLimit: 0,
+      connectionLimit: poolSize,
+      maxIdle: poolSize,
+      idleTimeout: 60000,
+      queueLimit: Number(process.env.DB_QUEUE_LIMIT || 2000),
       connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
       multipleStatements: false,
       dateStrings: true,

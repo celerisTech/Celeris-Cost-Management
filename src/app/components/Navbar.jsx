@@ -38,23 +38,43 @@ const Navbar = () => {
     .join("")
     .toUpperCase();
 
-  // Fetch user privileges
+  // Fetch user privileges (with sessionStorage cache for instant navigation)
   useEffect(() => {
     const fetchUserPrivileges = async () => {
       if (!user) return;
 
       const userId = user?.CM_User_ID ?? user?.id ?? user?.user_id;
       const roleId = user?.CM_Role_ID ?? user?.role_id ?? user?.roleId;
-      console.log(roleId);
 
       if (!userId || !roleId) {
-        console.warn("User ID or Role ID not available");
         setLoadingPrivileges(false);
         return;
       }
 
+      const privCacheKey = `ccms_privs_${userId}_${roleId}`;
+      let usedFreshCache = false;
       try {
-        setLoadingPrivileges(true);
+        const cachedRaw = sessionStorage.getItem(privCacheKey);
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed?.data)) {
+            setUserPrivileges(parsed.data);
+            setLoadingPrivileges(false);
+            if (Date.now() - (parsed.ts || 0) < 2 * 60 * 1000) {
+              usedFreshCache = true;
+            }
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+
+      if (usedFreshCache) return;
+
+      try {
+        if (!usedFreshCache) {
+          setLoadingPrivileges((prev) => (userPrivileges.length > 0 ? false : prev));
+        }
         const response = await fetch(`/api/user-privileges?userId=${encodeURIComponent(userId)}&roleId=${encodeURIComponent(roleId)}`);
         if (!response.ok) return;
         const contentType = response.headers.get("content-type") || "";
@@ -62,14 +82,19 @@ const Navbar = () => {
         const data = await response.json();
 
         if (data.success) {
-          setUserPrivileges(data.data || []);
+          const nextPrivs = data.data || [];
+          setUserPrivileges(nextPrivs);
+          try {
+            sessionStorage.setItem(privCacheKey, JSON.stringify({ data: nextPrivs, ts: Date.now() }));
+          } catch {
+            // ignore quota errors
+          }
         } else {
           console.error("Failed to fetch user privileges:", data.message);
           setUserPrivileges([]);
         }
       } catch (error) {
         console.warn("Error fetching user privileges (server may be restarting):", error.message);
-        setUserPrivileges([]);
       } finally {
         setLoadingPrivileges(false);
       }
@@ -78,7 +103,7 @@ const Navbar = () => {
     fetchUserPrivileges();
   }, [user]);
 
-  // ✅ Fetch notifications periodically
+  // ✅ Fetch notifications periodically (pauses when tab is hidden to save server load)
   useEffect(() => {
     const UserId = user?.CM_User_ID ?? user?.id ?? user?.user_id;
     if (!UserId) return;
@@ -86,6 +111,9 @@ const Navbar = () => {
     let intervalId;
 
     const fetchNotifications = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       try {
         const response = await fetch(`/api/notifications/count?user_id=${encodeURIComponent(UserId)}`, {
           cache: "no-store",
@@ -105,7 +133,7 @@ const Navbar = () => {
     };
 
     fetchNotifications();
-    intervalId = setInterval(fetchNotifications, 30000); // refresh every 30 sec
+    intervalId = setInterval(fetchNotifications, 45000); // refresh every 45 sec when visible
 
     return () => clearInterval(intervalId);
   }, [user?.CM_User_ID, user?.id, user?.user_id, setNotifications]);

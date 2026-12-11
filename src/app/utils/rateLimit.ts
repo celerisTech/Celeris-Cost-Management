@@ -6,16 +6,20 @@ interface RateLimitTracker {
 }
 
 const trackerMap = new Map<string, RateLimitTracker>();
+const MAX_TRACKER_ENTRIES = 100_000;
 
-// Clean up expired IP records every 5 minutes to prevent memory leaks
-setInterval(() => {
+// Clean up expired IP records every 2 minutes to prevent memory leaks
+const cleanupTimer = setInterval(() => {
   const now = Date.now();
   for (const [ip, data] of trackerMap.entries()) {
     if (now > data.resetTime) {
       trackerMap.delete(ip);
     }
   }
-}, 5 * 60 * 1000);
+}, 2 * 60 * 1000);
+if (typeof (cleanupTimer as any).unref === "function") {
+  (cleanupTimer as any).unref();
+}
 
 export interface RateLimitOptions {
   limit?: number;        // Max allowed requests in window
@@ -44,6 +48,12 @@ export function rateLimit(
   const record = trackerMap.get(ip);
 
   if (!record || now > record.resetTime) {
+    if (!record && trackerMap.size >= MAX_TRACKER_ENTRIES) {
+      const oldestKey = trackerMap.keys().next().value;
+      if (oldestKey !== undefined) {
+        trackerMap.delete(oldestKey);
+      }
+    }
     trackerMap.set(ip, {
       count: 1,
       resetTime: now + windowMs,

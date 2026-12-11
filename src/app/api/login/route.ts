@@ -4,14 +4,9 @@ import bcrypt from "bcrypt";
 import getDb from "../../utils/db";
 import { LoginSchema } from "../../utils/schemas";
 import { rateLimit } from "../../utils/rateLimit";
+import { getJwtSecret } from "../../utils/auth";
 
 export async function POST(req: Request) {
-  // Apply rate limiting (5 login attempts per minute per IP)
-  const limitResult = rateLimit(req, { limit: 5, windowMs: 60 * 1000 });
-  if (limitResult.isRateLimited && limitResult.errorResponse) {
-    return limitResult.errorResponse;
-  }
-
   try {
     const body = await req.json();
     const validationResult = LoginSchema.safeParse(body);
@@ -24,11 +19,29 @@ export async function POST(req: Request) {
     }
 
     const { username, password } = validationResult.data;
+
+    // Rate limit per IP + username (15 attempts/min)
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "anon";
+    const limitResult = rateLimit(req, {
+      limit: 15,
+      windowMs: 60 * 1000,
+      identifier: `login:${ip}:${username}`,
+    });
+    if (limitResult.isRateLimited && limitResult.errorResponse) {
+      return limitResult.errorResponse;
+    }
+
     const db = await getDb();
 
-    // Query user by phone number
-    const [rows] = await db.query(
-      "SELECT * FROM ccms_users WHERE CM_Phone_Number = ?",
+    // Selective indexed point-lookup
+    const [rows] = await db.execute(
+      `SELECT CM_User_ID, CM_Phone_Number, CM_Password, CM_Company_ID, CM_Role_ID, CM_Is_Active
+       FROM ccms_users
+       WHERE CM_Phone_Number = ?
+       LIMIT 1`,
       [username]
     );
 
@@ -54,7 +67,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
     }
 
-    const secret = process.env.JWT_SECRET || "default_ccms_secret_key_change_in_prod";
+    const secret = getJwtSecret();
 
     // Sign JWT
     const token = jwt.sign(
@@ -63,6 +76,7 @@ export async function POST(req: Request) {
         user: user.CM_Phone_Number,
         mobile: user.CM_Phone_Number,
         companyId: user.CM_Company_ID,
+        role: user.CM_Role_ID,
       },
       secret,
       { expiresIn: "1d" }

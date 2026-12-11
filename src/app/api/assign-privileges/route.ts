@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getDb from '@/app/utils/db';
+import globalCache from '@/app/utils/cache';
 
 // POST endpoint to assign privileges
 export async function POST(request: NextRequest) {
@@ -122,6 +123,10 @@ export async function POST(request: NextRequest) {
 
       // Commit transaction
       await connection.commit();
+
+      // Invalidate cached nav links and privileges so changes take effect immediately
+      globalCache.deleteByPrefix('navlinks:');
+      globalCache.deleteByPrefix('privs:');
 
       const res = NextResponse.json({
         success: true,

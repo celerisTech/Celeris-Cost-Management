@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getDb from '@/app/utils/db';
+import globalCache from '@/app/utils/cache';
+
+const PRIVS_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 
 export async function GET(request: NextRequest) {
   let connection;
@@ -15,6 +18,19 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
       res.headers.set('Cache-Control', 'no-store');
+      return res;
+    }
+
+    const cacheKey = `privs:${mode || 'auto'}:${userId}:${roleId}`;
+    const cached = globalCache.get<{ data: any[]; mode: string }>(cacheKey);
+    if (cached) {
+      const res = NextResponse.json({
+        success: true,
+        data: cached.data,
+        count: cached.data.length,
+        mode: cached.mode,
+      });
+      res.headers.set('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
       return res;
     }
 
@@ -109,6 +125,8 @@ export async function GET(request: NextRequest) {
         fetchedMode = 'role';
       }
     }
+
+    globalCache.set(cacheKey, { data: privileges, mode: fetchedMode }, PRIVS_CACHE_TTL_MS);
 
     const res = NextResponse.json({
       success: true,

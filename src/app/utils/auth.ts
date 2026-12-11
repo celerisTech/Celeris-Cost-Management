@@ -17,6 +17,10 @@ export interface AuthValidationResult {
   errorResponse?: NextResponse;
 }
 
+export function getJwtSecret(): string {
+  return process.env.JWT_SECRET || "default_ccms_secret_key_change_in_prod";
+}
+
 /**
  * Extract and verify JWT token from cookies or Authorization header.
  */
@@ -46,7 +50,7 @@ export async function getAuthUser(req?: Request): Promise<AuthValidationResult> 
       };
     }
 
-    const secret = process.env.JWT_SECRET || "default_ccms_secret_key_change_in_prod";
+    const secret = getJwtSecret();
     const decoded = jwt.verify(token, secret) as AuthenticatedUser;
 
     return {
