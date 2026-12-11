@@ -484,6 +484,42 @@ export default function LeadsPage() {
             setLoadingProjects(false);
         }
     };
+    const handleDelete = (leadId) => {
+        showConfirm({
+            title: "Delete Lead?",
+            message: "Are you sure you want to delete this lead? This action cannot be undone.",
+            confirmText: "Yes, Delete",
+            type: "danger",
+            onConfirm: async () => {
+                try {
+                    const res = await fetch("/api/sales-leads?_method=DELETE", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            CM_Lead_ID: leadId,
+                            CM_Updated_By: user?.CM_User_ID || user?.id
+                        })
+                    });
+                    if (res.ok) {
+                        toast.success("Lead deleted successfully");
+                        if (selectedLead?.CM_Lead_ID === leadId) {
+                            setIsDetailOpen(false);
+                            setSelectedLead(null);
+                        }
+                        fetchLeads();
+                    } else {
+                        const err = await res.json().catch(() => ({}));
+                        toast.error(err.error || "Failed to delete lead");
+                    }
+                } catch (error) {
+                    toast.error("An error occurred");
+                }
+            }
+        });
+    };
+
     const handleDeleteLeadProject = (project)=>{
         showConfirm({
             title: "Delete Project/Product?",
