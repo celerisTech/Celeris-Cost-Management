@@ -2,10 +2,21 @@
 
 import { useState, useEffect, useCallback } from "react";
 
-// Global cache map to store responses across component mounts
+// Global bounded LRU cache map to store responses across component mounts
+const MAX_CLIENT_CACHE = 500;
 const cacheMap = new Map();
 // In-flight request deduplication map
 const inflightMap = new Map();
+
+function setBoundedCache(key, value) {
+  if (cacheMap.has(key)) {
+    cacheMap.delete(key);
+  } else if (cacheMap.size >= MAX_CLIENT_CACHE) {
+    const oldest = cacheMap.keys().next().value;
+    if (oldest !== undefined) cacheMap.delete(oldest);
+  }
+  cacheMap.set(key, { data: value, timestamp: Date.now() });
+}
 
 export const fetcher = async (url) => {
   if (inflightMap.has(url)) {
@@ -60,9 +71,13 @@ export function useSWRData(url, options = {}) {
       try {
         if (!existing) {
           setIsLoading(true);
+        } else {
+          // Stale-while-revalidate: show cached data immediately without spinner
+          setData(existing.data);
+          setIsLoading(false);
         }
         const resData = await fetcher(url);
-        cacheMap.set(url, { data: resData, timestamp: Date.now() });
+        setBoundedCache(url, resData);
         setData(resData);
         setError(null);
         return resData;

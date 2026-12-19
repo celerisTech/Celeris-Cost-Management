@@ -1,66 +1,75 @@
 import { NextRequest, NextResponse } from 'next/server';
 import getDb from '@/app/utils/db';
+import { cachedJson } from '@/app/utils/apiCache';
 
 export async function GET(request: NextRequest) {
-  let connection;
   try {
     const { searchParams } = new URL(request.url);
-    const searchTerm = searchParams.get('search');
+    const rawSearch = (searchParams.get('search') || '').trim();
+    const limitParam = parseInt(searchParams.get('limit') || (rawSearch ? '20' : '50'), 10);
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 100) : 20;
 
-    connection = await getDb();
+    const cacheKey = `users-search:${rawSearch.toLowerCase()}:${limit}`;
 
-    // Base SQL query
-    let query = `
-      SELECT 
-        u.CM_User_ID,
-        u.CM_Company_ID,
-        u.CM_Role_ID,
-        r.CM_Role_Description,
-        u.CM_First_Name,
-        u.CM_Last_Name,
-        u.CM_Full_Name,
-        u.CM_Phone_Number,
-        u.CM_Email,
-        u.CM_Photo_URL,
-        u.CM_Is_Active
-      FROM ccms_users AS u
-      LEFT JOIN ccms_roles_master AS r 
-        ON u.CM_Role_ID = r.CM_Role_ID
-        AND u.CM_Company_ID = r.CM_Company_ID
-      WHERE u.CM_Is_Active = 'Active'
-      AND r.CM_Is_Status = 'Active'
-    `;
-    
-    let params = [];
+    return await cachedJson(
+      cacheKey,
+      15_000,
+      async () => {
+        const connection = await getDb();
 
-    // Add search condition if search term is provided
-    if (searchTerm && searchTerm.trim() !== '') {
-      query += `
-        AND (u.CM_Full_Name LIKE ? 
-        OR r.CM_Role_Description LIKE ? 
-        OR u.CM_Phone_Number LIKE ?
-        OR u.CM_Email LIKE ?)
-      `;
-      params = [`%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`, `%${searchTerm}%`];
-    }
+        let query = `
+          SELECT 
+            u.CM_User_ID,
+            u.CM_Company_ID,
+            u.CM_Role_ID,
+            r.CM_Role_Description,
+            u.CM_First_Name,
+            u.CM_Last_Name,
+            u.CM_Full_Name,
+            u.CM_Phone_Number,
+            u.CM_Email,
+            u.CM_Photo_URL,
+            u.CM_Is_Active
+          FROM ccms_users AS u
+          LEFT JOIN ccms_roles_master AS r 
+            ON u.CM_Role_ID = r.CM_Role_ID
+            AND u.CM_Company_ID = r.CM_Company_ID
+          WHERE u.CM_Is_Active = 'Active'
+        `;
 
-    // Add ordering and limit
-    query += `
-      ORDER BY u.CM_Full_Name
-      LIMIT ${searchTerm ? 20 : 100}
-    `;
+        const params: any[] = [];
 
-    const [rows] = await connection.execute(query, params);
-    const users = rows as any[];
+        // Index-backed prefix routing: avoids 10M-row full table scan from leading '%...' OR queries
+        if (rawSearch !== '') {
+          const prefix = `${rawSearch}%`;
+          if (/^\d+$/.test(rawSearch)) {
+            query += ` AND u.CM_Phone_Number LIKE ?`;
+            params.push(prefix);
+          } else if (rawSearch.includes('@')) {
+            query += ` AND u.CM_Email LIKE ?`;
+            params.push(prefix);
+          } else {
+            query += ` AND u.CM_Full_Name LIKE ?`;
+            params.push(prefix);
+          }
+        }
 
-    const res = NextResponse.json({
-      success: true,
-      data: users,
-      count: users.length
-    });
-    res.headers.set('Cache-Control', 'no-store');
-    return res;
+        query += `
+          ORDER BY u.CM_Full_Name ASC
+          LIMIT ${limit}
+        `;
 
+        const [rows] = await connection.query(query, params);
+        const users = rows as any[];
+
+        return {
+          success: true,
+          data: users,
+          count: users.length,
+        };
+      },
+      'private, max-age=15, stale-while-revalidate=30'
+    );
   } catch (error) {
     console.error('Error searching users:', error);
     const res = NextResponse.json(
@@ -73,5 +82,5 @@ export async function GET(request: NextRequest) {
     );
     res.headers.set('Cache-Control', 'no-store');
     return res;
-  } 
+  }
 }

@@ -7,6 +7,9 @@ export async function GET(request) {
     const projectId = searchParams.get("projectId");
     const userId = searchParams.get("userId");
 
+    const limitParam = parseInt(searchParams.get("limit") || "500", 10);
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 2000) : 500;
+
     const db = await getDb();
     
     let query = `
@@ -22,8 +25,8 @@ export async function GET(request) {
         u.CM_Photo_URL as userPhoto,
         p.CM_Project_Name as projectName
       FROM ccms_project_work_logs w
-      LEFT JOIN ccms_users u ON w.WL_User_ID = u.CM_User_ID
-      LEFT JOIN ccms_projects p ON w.WL_Project_ID = p.CM_Project_ID
+      LEFT JOIN ccms_users u ON w.WL_User_ID COLLATE utf8mb4_general_ci = u.CM_User_ID COLLATE utf8mb4_general_ci
+      LEFT JOIN ccms_projects p ON w.WL_Project_ID COLLATE utf8mb4_general_ci = p.CM_Project_ID COLLATE utf8mb4_general_ci
       WHERE 1=1
     `;
     const params = [];
@@ -39,16 +42,16 @@ export async function GET(request) {
     }
     
     if (searchParams.get("fromDate")) {
-      query += ` AND DATE(w.WL_Date) >= ?`;
+      query += ` AND w.WL_Date >= ?`;
       params.push(searchParams.get("fromDate"));
     }
     
     if (searchParams.get("toDate")) {
-      query += ` AND DATE(w.WL_Date) <= ?`;
+      query += ` AND w.WL_Date < DATE_ADD(?, INTERVAL 1 DAY)`;
       params.push(searchParams.get("toDate"));
     }
 
-    query += ` ORDER BY w.WL_Date DESC, w.WL_Created_At DESC`;
+    query += ` ORDER BY w.WL_Date DESC, w.WL_Created_At DESC LIMIT ${limit}`;
 
     const [rows] = await db.query(query, params);
 

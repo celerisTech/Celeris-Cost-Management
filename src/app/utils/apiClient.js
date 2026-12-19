@@ -6,8 +6,19 @@
  * - POST / PUT: Automatic cache invalidation for matching resource prefixes + timeout guard
  */
 
+const MAX_RESPONSE_CACHE = 500;
 const responseCache = new Map();
 const inflightRequests = new Map();
+
+function setBoundedResponseCache(key, data) {
+  if (responseCache.has(key)) {
+    responseCache.delete(key);
+  } else if (responseCache.size >= MAX_RESPONSE_CACHE) {
+    const oldest = responseCache.keys().next().value;
+    if (oldest !== undefined) responseCache.delete(oldest);
+  }
+  responseCache.set(key, { data, ts: Date.now() });
+}
 
 const DEFAULT_STALE_TIME_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -79,7 +90,7 @@ export async function apiGet(url, { staleTime = DEFAULT_STALE_TIME_MS, force = f
     timeoutMs
   )
     .then((data) => {
-      responseCache.set(url, { data, ts: Date.now() });
+      setBoundedResponseCache(url, data);
       return data;
     })
     .finally(() => {

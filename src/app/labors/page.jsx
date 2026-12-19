@@ -26,12 +26,12 @@ export default function LaborsPage() {
           fetch('/api/labors'),
           fetch('/api/projects?type=simple')
         ]);
-        const laborsData = await laborsRes.json();
-        const projectsData = await projectsRes.json();
+        const laborsData = laborsRes.ok ? await laborsRes.json() : [];
+        const projectsData = projectsRes.ok ? await projectsRes.json() : [];
 
-        console.log('Fetched labors:', laborsData.length);
-        setLabors(laborsData);
-        setProjects(projectsData);
+        const safeLabors = Array.isArray(laborsData) ? laborsData : [];
+        setLabors(safeLabors);
+        setProjects(Array.isArray(projectsData) ? projectsData : []);
       } catch (err) {
         console.error('Error loading initial data:', err);
       } finally {

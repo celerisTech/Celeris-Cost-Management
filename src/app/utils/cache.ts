@@ -11,11 +11,46 @@ interface CacheEntry<T> {
 
 class MemoryCache {
   private store: Map<string, CacheEntry<any>>;
+  private inflight: Map<string, Promise<any>>;
   private readonly maxEntries: number;
 
   constructor(maxEntries = 10000) {
     this.store = new Map();
+    this.inflight = new Map();
     this.maxEntries = maxEntries;
+  }
+
+  /**
+   * Singleflight cache lookup: coalesces concurrent cache misses for the same key
+   * into a single DB query to prevent thundering-herd stampedes at 10M+ user scale.
+   */
+  async getOrSet<T>(
+    key: string,
+    ttlMs: number,
+    compute: () => Promise<T>
+  ): Promise<{ value: T; hit: boolean }> {
+    const cached = this.get<T>(key);
+    if (cached !== undefined) {
+      return { value: cached, hit: true };
+    }
+
+    const pending = this.inflight.get(key);
+    if (pending) {
+      const value = await pending;
+      return { value, hit: true };
+    }
+
+    const promise = (async () => {
+      const value = await compute();
+      this.set(key, value, ttlMs);
+      return value;
+    })().finally(() => {
+      this.inflight.delete(key);
+    });
+
+    this.inflight.set(key, promise);
+    const value = await promise;
+    return { value, hit: false };
   }
 
   get<T>(key: string): T | undefined {
@@ -63,8 +98,11 @@ class MemoryCache {
   }
 }
 
+const existingCache = (globalThis as any).__CCMS_MEMORY_CACHE__;
 const globalCache: MemoryCache =
-  (globalThis as any).__CCMS_MEMORY_CACHE__ || new MemoryCache(20000);
+  existingCache && typeof existingCache.getOrSet === "function"
+    ? existingCache
+    : new MemoryCache(20000);
 (globalThis as any).__CCMS_MEMORY_CACHE__ = globalCache;
 
 export default globalCache;

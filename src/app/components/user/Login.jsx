@@ -19,15 +19,14 @@ const Login = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loginErrorPopup, setLoginErrorPopup] = useState('');
   const [formData, setFormData] = useState({
     password: '',
     mobileNumber: '',
   });
 
-  // Prefetch dashboard route on mount for instant post-login navigation
-  useEffect(() => {
-    router.prefetch('/dashboard');
-  }, [router]);
+  // Note: Do NOT prefetch /dashboard before login — DashboardLayout redirects
+  // unauthenticated requests to "/", which poisons Next.js Router Cache.
 
   // Check if user is already logged in and redirect if needed
   useEffect(() => {
@@ -70,13 +69,18 @@ const Login = () => {
   // Handle login form submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoginErrorPopup('');
+
     if (formData.mobileNumber.length !== 10) {
-      toast('Please enter a valid 10-digit mobile number.', {
-        duration: 4000,
-        position: 'top-center',
-        icon: '❌',
-        style: { background: '#333', color: '#fff' },
-      });
+      const msg = 'Please enter a valid 10-digit mobile number.';
+      setLoginErrorPopup(msg);
+      toast.error(msg, { duration: 4000, position: 'top-center' });
+      return;
+    }
+    if (!formData.password) {
+      const msg = 'Please enter your password.';
+      setLoginErrorPopup(msg);
+      toast.error(msg, { duration: 4000, position: 'top-center' });
       return;
     }
     setIsLoading(true);
@@ -95,15 +99,12 @@ const Login = () => {
         credentials: 'include', // Ensure cookies (token) are handled
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
-        toast(data.error || 'Invalid login credentials.', {
-          duration: 5000,
-          position: 'top-center',
-          icon: '❌',
-          style: { background: '#333', color: '#fff' },
-        });
+      if (!response.ok || !data?.user) {
+        const msg = data?.error || 'Invalid login credentials. Please check your mobile number and password.';
+        setLoginErrorPopup(msg);
+        toast.error(msg, { duration: 5000, position: 'top-center' });
         setIsLoading(false);
         return;
       }
@@ -114,23 +115,26 @@ const Login = () => {
       // Resolve nav links (already embedded in login response to avoid a 2nd round-trip)
       const resolveFirstLink = (linksMap) => {
         let firstLink = '/dashboard';
-        if (data.user.CM_Role_ID === "ROL000003") {
-          let assignedLink = null;
-          for (const section in linksMap) {
-            const link = linksMap[section]?.find((l) => l.label === "Assigned Projects");
-            if (link) {
-              assignedLink = link.href;
-              break;
+        if (linksMap && typeof linksMap === 'object') {
+          if (data.user.CM_Role_ID === "ROL000003") {
+            let assignedLink = null;
+            for (const section in linksMap) {
+              const link = linksMap[section]?.find((l) => l.label === "Assigned Projects");
+              if (link?.href) {
+                assignedLink = link.href;
+                break;
+              }
             }
+            firstLink = assignedLink || linksMap[Object.keys(linksMap)[0]]?.[0]?.href || '/dashboard';
+          } else {
+            const firstSection = Object.keys(linksMap)[0];
+            firstLink = linksMap[firstSection]?.[0]?.href || '/dashboard';
           }
-          firstLink = assignedLink || linksMap[Object.keys(linksMap)[0]]?.[0]?.href || '/dashboard';
-        } else {
-          const firstSection = Object.keys(linksMap)[0];
-          firstLink = linksMap[firstSection]?.[0]?.href || '/dashboard';
         }
-        return firstLink;
+        return firstLink && firstLink.startsWith('/') && firstLink !== '/' ? firstLink : '/dashboard';
       };
 
+      let targetUrl = '/dashboard';
       try {
         let navLinksMap = data.navLinks;
 
@@ -139,52 +143,65 @@ const Login = () => {
             method: 'GET',
             credentials: 'include',
           });
-          const navData = await navRes.json();
-          if (navData.success) {
+          const navData = await navRes.json().catch(() => ({}));
+          if (navData?.success) {
             navLinksMap = navData.data;
           }
         }
 
-        toast('Login successful', {
-          duration: 2500,
-          position: 'top-center',
-          icon: '✅',
-          style: { background: '#333', color: '#fff' },
-        });
-
-        setFormData({ password: '', mobileNumber: '' });
-
         if (navLinksMap) {
           setNavLinks(navLinksMap);
-          router.push(resolveFirstLink(navLinksMap));
-        } else {
-          router.push('/dashboard');
+          targetUrl = resolveFirstLink(navLinksMap);
         }
       } catch (err) {
         console.error('Failed to load nav links:', err);
-        toast('Login successful', {
-          duration: 2500,
-          position: 'top-center',
-          icon: '✅',
-          style: { background: '#333', color: '#fff' },
-        });
-        router.push('/dashboard');
       }
+
+      toast.success('Login successful', {
+        duration: 2000,
+        position: 'top-center',
+      });
+
+      setFormData({ password: '', mobileNumber: '' });
+      // Full navigation ensures the newly set HttpOnly ccms_token cookie is sent
+      // and avoids stale Next.js Router Cache redirects back to "/".
+      window.location.assign(targetUrl);
     } catch (error) {
       console.error('Login error:', error);
-      toast(error.message || 'Login failed', {
-        duration: 5000,
-        position: 'top-center',
-        icon: '❌',
-        style: { background: '#333', color: '#fff' },
-      });
-    } finally {
+      const msg = error?.message || 'Login failed. Please try again.';
+      setLoginErrorPopup(msg);
+      toast.error(msg, { duration: 5000, position: 'top-center' });
       setIsLoading(false);
     }
   };
 
   return (
     <div className="w-full">
+      {loginErrorPopup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="login-error-title"
+        >
+          <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-2xl border border-red-200 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 text-xl font-bold">
+              !
+            </div>
+            <h3 id="login-error-title" className="text-lg font-semibold text-slate-900">
+              Login Failed
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">{loginErrorPopup}</p>
+            <button
+              type="button"
+              onClick={() => setLoginErrorPopup('')}
+              className="mt-5 w-full rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="space-y-4">
           {/* Mobile Number / Username */}

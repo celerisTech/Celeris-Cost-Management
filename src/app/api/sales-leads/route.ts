@@ -123,63 +123,49 @@ export async function GET(request: NextRequest) {
       const fDate = fromDate ? formatDbDate(fromDate) : null;
       const tDate = toDate ? formatDbDate(toDate) : null;
 
-      // Build params in the exact order the SQL placeholders appear:
-      // Each subquery has >= fDate then <= tDate, so we interleave them
       const statsParams: any[] = [];
-      for (let i = 0; i < 6; i++) {
-        if (fDate) statsParams.push(fDate);
-        if (tDate) statsParams.push(tDate);
+      let dateWhere = '';
+      if (fDate) {
+        dateWhere += ' AND sl.CM_Created_At >= ?';
+        statsParams.push(fDate);
+      }
+      if (tDate) {
+        dateWhere += ' AND sl.CM_Created_At < DATE_ADD(?, INTERVAL 1 DAY)';
+        statsParams.push(tDate);
       }
 
       const [statsRows]: any = await db.query(`
-    SELECT 
-      (SELECT COUNT(*) 
-       FROM ccms_sales_lead 
-       WHERE CM_Is_Deleted = 0
-         ${fDate ? "AND DATE(CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(CM_Created_At) <= ?" : ""}) AS total_leads,
-
-      (SELECT COUNT(*) 
-       FROM ccms_sales_lead 
-       WHERE CM_Lead_Status = 'New Lead' 
-         AND CM_Is_Deleted = 0
-         ${fDate ? "AND DATE(CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(CM_Created_At) <= ?" : ""}) AS new_leads,
-
-      (SELECT COUNT(DISTINCT sl.CM_Lead_ID) 
-       FROM ccms_sales_lead sl
-       LEFT JOIN ccms_sales_visit sv ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = sv.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0
-       WHERE sl.CM_Is_Deleted = 0
-         AND (sl.CM_Lead_Status = 'Converted' OR sl.CM_Followup_Status = 'Converted' OR sv.CM_Visit_Status = 'Converted')
-         ${fDate ? "AND DATE(sl.CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(sl.CM_Created_At) <= ?" : ""}) AS converted_leads,
-
-      (SELECT COUNT(DISTINCT sl.CM_Lead_ID) 
-       FROM ccms_sales_lead sl
-       LEFT JOIN ccms_sales_visit sv ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = sv.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0
-       WHERE sl.CM_Is_Deleted = 0
-         AND (sl.CM_Lead_Status IN ('Rejected', 'Not Interested') 
-              OR sl.CM_Followup_Status IN ('Rejected', 'Not Interested') 
-              OR sv.CM_Visit_Status IN ('Rejected', 'Not Interested'))
-         ${fDate ? "AND DATE(sl.CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(sl.CM_Created_At) <= ?" : ""}) AS rejected_leads,
-
-      (SELECT COUNT(*) 
-       FROM ccms_sales_lead 
-       WHERE CM_Lead_Status = 'On Hold' 
-         AND CM_Is_Deleted = 0
-         ${fDate ? "AND DATE(CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(CM_Created_At) <= ?" : ""}) AS on_hold_leads,
-
-      (SELECT COUNT(DISTINCT sl.CM_Lead_ID) 
-       FROM ccms_sales_lead sl
-       LEFT JOIN ccms_sales_visit sv ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = sv.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0
-       WHERE sl.CM_Is_Deleted = 0
-         AND (sl.CM_Lead_Status = 'Proposal Sent' 
-              OR sl.CM_Followup_Status = 'Proposal Sent' 
-              OR sv.CM_Visit_Status = 'Proposal Sent')
-         ${fDate ? "AND DATE(sl.CM_Created_At) >= ?" : ""}
-         ${tDate ? "AND DATE(sl.CM_Created_At) <= ?" : ""}) AS proposal_sent
+        SELECT
+          COUNT(*) AS total_leads,
+          SUM(CASE WHEN sl.CM_Lead_Status = 'New Lead' THEN 1 ELSE 0 END) AS new_leads,
+          SUM(CASE WHEN sl.CM_Lead_Status = 'Converted'
+                     OR sl.CM_Followup_Status = 'Converted'
+                     OR EXISTS (
+                       SELECT 1 FROM ccms_sales_visit sv
+                       WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
+                         AND sv.CM_Is_Deleted = 0
+                         AND sv.CM_Visit_Status = 'Converted'
+                     ) THEN 1 ELSE 0 END) AS converted_leads,
+          SUM(CASE WHEN sl.CM_Lead_Status IN ('Rejected', 'Not Interested')
+                     OR sl.CM_Followup_Status IN ('Rejected', 'Not Interested')
+                     OR EXISTS (
+                       SELECT 1 FROM ccms_sales_visit sv
+                       WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
+                         AND sv.CM_Is_Deleted = 0
+                         AND sv.CM_Visit_Status IN ('Rejected', 'Not Interested')
+                     ) THEN 1 ELSE 0 END) AS rejected_leads,
+          SUM(CASE WHEN sl.CM_Lead_Status = 'On Hold' THEN 1 ELSE 0 END) AS on_hold_leads,
+          SUM(CASE WHEN sl.CM_Lead_Status = 'Proposal Sent'
+                     OR sl.CM_Followup_Status = 'Proposal Sent'
+                     OR EXISTS (
+                       SELECT 1 FROM ccms_sales_visit sv
+                       WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci
+                         AND sv.CM_Is_Deleted = 0
+                         AND sv.CM_Visit_Status = 'Proposal Sent'
+                     ) THEN 1 ELSE 0 END) AS proposal_sent
+        FROM ccms_sales_lead sl
+        WHERE sl.CM_Is_Deleted = 0
+          ${dateWhere}
       `, statsParams);
 
       const stats =
@@ -232,6 +218,7 @@ export async function GET(request: NextRequest) {
       AND COALESCE(l.CM_Followup_Status, '') NOT IN ('Converted', 'Not Interested', 'Closed', 'Rejected')
 
     ORDER BY v.CM_Next_Followup_Date ASC
+    LIMIT 100
   `);
 
       // Overdue Followup Count (latest visit only)

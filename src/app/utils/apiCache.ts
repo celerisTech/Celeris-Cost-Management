@@ -11,20 +11,11 @@ export async function cachedJson<T>(
   compute: () => Promise<T>,
   cacheControl = "private, max-age=30, stale-while-revalidate=120"
 ): Promise<NextResponse> {
-  const cached = globalCache.get<T>(cacheKey);
-  if (cached !== undefined) {
-    const res = NextResponse.json(cached, { status: 200 });
-    res.headers.set("Cache-Control", cacheControl);
-    res.headers.set("X-Cache", "HIT");
-    return res;
-  }
-
-  const data = await compute();
-  globalCache.set(cacheKey, data, ttlMs);
+  const { value: data, hit } = await globalCache.getOrSet<T>(cacheKey, ttlMs, compute);
 
   const res = NextResponse.json(data, { status: 200 });
   res.headers.set("Cache-Control", cacheControl);
-  res.headers.set("X-Cache", "MISS");
+  res.headers.set("X-Cache", hit ? "HIT" : "MISS");
   return res;
 }
 

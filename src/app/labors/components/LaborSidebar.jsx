@@ -16,6 +16,7 @@ export const LaborSidebar = ({ labors }) => {
   const [selectedIds, setSelectedIds] = useState(new Set());
   // Filtered labors (memoized for performance)
   const filteredLabors = useMemo(() => {
+    if (!Array.isArray(labors)) return [];
     return labors.filter((labor) => {
       const firstName = (labor?.CM_First_Name || "").toLowerCase();
       const lastName = (labor?.CM_Last_Name || "").toLowerCase();

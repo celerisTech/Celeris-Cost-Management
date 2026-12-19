@@ -3,10 +3,25 @@ import getDb from "@/app/utils/db";
 
 export async function GET(request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const limitParam = parseInt(searchParams.get('limit') || '200', 10);
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 1000) : 200;
+    const beforeId = searchParams.get('beforeId');
+
     const db = await getDb();
-    const [rows] = await db.query(
-      `SELECT * FROM ccms_standalone_invoices ORDER BY id DESC`
-    );
+    let query = `SELECT id, client_name, salutation, company_name, phone, total_cost, proposal_given, status, date, full_data
+                 FROM ccms_standalone_invoices`;
+    const params = [];
+
+    if (beforeId) {
+      query += ` WHERE id < ?`;
+      params.push(beforeId);
+    }
+
+    query += ` ORDER BY id DESC LIMIT ?`;
+    params.push(limit);
+
+    const [rows] = await db.query(query, params);
     
     // Parse the JSON full_data for the frontend
     const invoices = rows.map(row => {

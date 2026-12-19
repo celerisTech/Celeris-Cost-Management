@@ -83,21 +83,23 @@ export async function GET(request: NextRequest) {
         LEFT JOIN
           ccms_milestone m ON t.CM_Milestone_ID = m.CM_Milestone_ID
         LEFT JOIN (
-          SELECT CM_Task_ID, MAX(CM_Testing_ID) AS MaxTestID
+          SELECT CM_Task_ID, CM_Testing_ID, CM_Tester_ID, CM_Testing_Status
           FROM ccms_task_testing
-          GROUP BY CM_Task_ID
-        ) latest_test ON t.CM_Task_ID = latest_test.CM_Task_ID
-        LEFT JOIN ccms_task_testing test ON latest_test.MaxTestID = test.CM_Testing_ID
+          WHERE CM_Task_ID = ?
+          ORDER BY CM_Testing_ID DESC
+          LIMIT 1
+        ) test ON t.CM_Task_ID = test.CM_Task_ID
         LEFT JOIN ccms_users u_test ON test.CM_Tester_ID = u_test.CM_User_ID
         LEFT JOIN (
-          SELECT CM_Task_ID, MAX(CM_Deployment_ID) AS MaxDepID
+          SELECT CM_Task_ID, CM_Deployment_ID, CM_Deployment_Status
           FROM ccms_task_deployment
-          GROUP BY CM_Task_ID
-        ) latest_dep ON t.CM_Task_ID = latest_dep.CM_Task_ID
-        LEFT JOIN ccms_task_deployment dep ON latest_dep.MaxDepID = dep.CM_Deployment_ID
+          WHERE CM_Task_ID = ?
+          ORDER BY CM_Deployment_ID DESC
+          LIMIT 1
+        ) dep ON t.CM_Task_ID = dep.CM_Task_ID
         WHERE 
           t.CM_Task_ID = ?
-      `, [taskId]);
+      `, [taskId, taskId, taskId]);
 
       if (task && Array.isArray(task) && task.length > 0) {
         const res = NextResponse.json(task[0]);
@@ -169,16 +171,20 @@ export async function GET(request: NextRequest) {
           LEFT JOIN
             ccms_milestone m ON t.CM_Milestone_ID = m.CM_Milestone_ID
           LEFT JOIN (
-            SELECT CM_Task_ID, MAX(CM_Testing_ID) AS MaxTestID
-            FROM ccms_task_testing
-            GROUP BY CM_Task_ID
+            SELECT tt.CM_Task_ID, MAX(tt.CM_Testing_ID) AS MaxTestID
+            FROM ccms_task_testing tt
+            INNER JOIN ccms_task_master tm ON tt.CM_Task_ID = tm.CM_Task_ID
+            WHERE tm.CM_Project_ID = ?
+            GROUP BY tt.CM_Task_ID
           ) latest_test ON t.CM_Task_ID = latest_test.CM_Task_ID
           LEFT JOIN ccms_task_testing test ON latest_test.MaxTestID = test.CM_Testing_ID
           LEFT JOIN ccms_users u_test ON test.CM_Tester_ID = u_test.CM_User_ID
           LEFT JOIN (
-            SELECT CM_Task_ID, MAX(CM_Deployment_ID) AS MaxDepID
-            FROM ccms_task_deployment
-            GROUP BY CM_Task_ID
+            SELECT td.CM_Task_ID, MAX(td.CM_Deployment_ID) AS MaxDepID
+            FROM ccms_task_deployment td
+            INNER JOIN ccms_task_master tm ON td.CM_Task_ID = tm.CM_Task_ID
+            WHERE tm.CM_Project_ID = ?
+            GROUP BY td.CM_Task_ID
           ) latest_dep ON t.CM_Task_ID = latest_dep.CM_Task_ID
           LEFT JOIN ccms_task_deployment dep ON latest_dep.MaxDepID = dep.CM_Deployment_ID
           WHERE 
@@ -187,7 +193,7 @@ export async function GET(request: NextRequest) {
             m.CM_Planned_Start_Date ASC,
             t.CM_Due_Date ASC, 
             t.CM_Task_Name ASC
-      `, [projectId]);
+      `, [projectId, projectId, projectId]);
 
       const res = NextResponse.json(tasks);
       res.headers.set('Cache-Control', 'no-store');

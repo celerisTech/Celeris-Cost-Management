@@ -181,8 +181,10 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
     const type = searchParams.get('type'); // 'received' or 'sent'
-
-    console.log('Fetching notifications for:', { userId, type });
+    const limitParam = parseInt(searchParams.get('limit') || '50', 10);
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 200) : 50;
+    const offsetParam = parseInt(searchParams.get('offset') || '0', 10);
+    const offset = Number.isFinite(offsetParam) ? Math.max(offsetParam, 0) : 0;
 
     if (!userId) {
       return NextResponse.json({ success: false, error: 'User ID is required.' }, { status: 400 });
@@ -192,7 +194,7 @@ export async function GET(request: NextRequest) {
     const db = await getDb();
 
     let query = '';
-    let params: any[] = [userId];
+    const params: any[] = [userId];
 
     if (type === 'sent') {
       // Notifications sent by the user
@@ -208,6 +210,7 @@ export async function GET(request: NextRequest) {
         WHERE n.CM_Sender_ID = ?
         GROUP BY n.CM_Notification_ID
         ORDER BY n.CM_Notification_Date DESC
+        LIMIT ${limit} OFFSET ${offset}
       `;
     } else {
       // Notifications received by the user
@@ -223,6 +226,7 @@ export async function GET(request: NextRequest) {
         WHERE n.CM_User_ID = ?
         GROUP BY n.CM_Notification_ID
         ORDER BY n.CM_Notification_Date DESC
+        LIMIT ${limit} OFFSET ${offset}
       `;
     }
 

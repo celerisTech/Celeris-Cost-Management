@@ -1,33 +1,59 @@
 // src/app/api/projects/route.ts
 import { NextResponse, NextRequest } from 'next/server';
 import getDb from '@/app/utils/db';
+import { cachedJson } from '@/app/utils/apiCache';
 
 export async function GET(request: NextRequest) {
   try {
     const db = await getDb();
     const type = request.nextUrl.searchParams.get('type');
     const projectId = request.nextUrl.searchParams.get('projectId');
+    const search = (request.nextUrl.searchParams.get('search') || '').trim();
+    const limitParam = parseInt(request.nextUrl.searchParams.get('limit') || '200', 10);
+    const limit = Number.isFinite(limitParam) ? Math.min(Math.max(limitParam, 1), 500) : 200;
 
     if (type === 'engineers' || type === 'team_members') {
-      const [members] = await db.query(
-        `SELECT u.CM_User_ID, u.CM_Full_Name, u.CM_Role_ID, r.CM_Role_Description 
-         FROM ccms_users u 
-         LEFT JOIN ccms_roles_master r ON u.CM_Role_ID = r.CM_Role_ID
-         WHERE u.CM_Is_Active = 'Active' OR u.CM_Is_Active IS NULL
-         ORDER BY u.CM_Full_Name ASC`
+      const engLimit = Math.min(limit, 200);
+      return await cachedJson(
+        `projects:engineers:${search.toLowerCase()}:${engLimit}`,
+        30_000,
+        async () => {
+          const params: any[] = [];
+          let where = `WHERE u.CM_Is_Active = 'Active'`;
+          if (search) {
+            where += ` AND u.CM_Full_Name LIKE ?`;
+            params.push(`${search}%`);
+          }
+          const [members] = await db.query(
+            `SELECT u.CM_User_ID, u.CM_Full_Name, u.CM_Role_ID, r.CM_Role_Description 
+             FROM ccms_users u 
+             LEFT JOIN ccms_roles_master r ON u.CM_Role_ID = r.CM_Role_ID
+             ${where}
+             ORDER BY u.CM_Full_Name ASC
+             LIMIT ${engLimit}`,
+            params
+          );
+          return members;
+        },
+        'private, max-age=30, stale-while-revalidate=60'
       );
-      return NextResponse.json(members);
     } else if (type === 'simple' || type === 'dropdown') {
-      const [projects] = await db.query(
-        `SELECT CM_Project_ID, CM_Project_Name, CM_Project_Code 
-         FROM ccms_projects 
-         ORDER BY CM_Project_Name ASC`
+      return await cachedJson(
+        `projects:simple`,
+        60_000,
+        async () => {
+          const [projects] = await db.execute(
+            `SELECT CM_Project_ID, CM_Project_Name, CM_Project_Code 
+             FROM ccms_projects 
+             ORDER BY CM_Project_Name ASC
+             LIMIT 500`
+          );
+          return projects;
+        },
+        'public, max-age=60, stale-while-revalidate=300'
       );
-      const res = NextResponse.json(projects);
-      res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-      return res;
     } else if (projectId) {
-      // Fetch a single project by ID
+      // Fetch a single project by ID (filter task_update by projectId so we never scan 100M+ rows)
       const [projects] = await db.query(`
         SELECT 
           p.*, 
@@ -52,9 +78,11 @@ export async function GET(request: NextRequest) {
              SELECT tu.CM_Task_ID, tu.CM_Status
              FROM ccms_task_update tu
              INNER JOIN (
-               SELECT CM_Task_ID, MAX(CM_Update_ID) AS max_id
-               FROM ccms_task_update
-               GROUP BY CM_Task_ID
+               SELECT tu2.CM_Task_ID, MAX(tu2.CM_Update_ID) AS max_id
+               FROM ccms_task_update tu2
+               INNER JOIN ccms_task_master tm2 ON tu2.CM_Task_ID = tm2.CM_Task_ID
+               WHERE tm2.CM_Project_ID = ?
+               GROUP BY tu2.CM_Task_ID
              ) latest ON tu.CM_Update_ID = latest.max_id
            ) u ON t.CM_Task_ID = u.CM_Task_ID
            LEFT JOIN ccms_task_testing test ON t.CM_Task_ID = test.CM_Task_ID
@@ -70,7 +98,7 @@ export async function GET(request: NextRequest) {
         LEFT JOIN ccms_users u ON p.CM_Project_Leader_ID = u.CM_User_ID
         LEFT JOIN ccms_customer c ON p.CM_Customer_ID = c.CM_Customer_ID
         WHERE p.CM_Project_ID = ?
-      `, [projectId]);
+      `, [projectId, projectId]);
 
       // Fix: Type assertion or check if it's an array
       if (projects && Array.isArray(projects) && projects.length > 0) {
@@ -163,8 +191,8 @@ export async function GET(request: NextRequest) {
       LEFT JOIN ccms_companies comp         
           ON p.CM_Company_ID = comp.CM_Company_ID
       ORDER BY p.CM_Created_At DESC
-
-      `);
+      LIMIT ?
+      `, [limit]);
       const res = NextResponse.json(projects);
       res.headers.set('Cache-Control', 'no-store');
       return res;

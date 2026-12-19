@@ -162,12 +162,16 @@ export async function POST(request: NextRequest) {
         { status: 200 }
       );
 
+      const isHttps =
+        request.nextUrl?.protocol === "https:" ||
+        request.headers.get("x-forwarded-proto") === "https";
+
       res.cookies.set({
         name: "ccms_token",
         value: token,
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "strict",
+        secure: isHttps,
+        sameSite: "lax",
         path: "/",
         maxAge: 60 * 60 * 24, // 1 day
       });
