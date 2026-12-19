@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
 import getDb from '@/app/utils/db';
+import globalCache from '@/app/utils/cache';
 
 const sanitize = (v: any) => (v === '' || v === undefined || v === null ? null : v);
 const parseNum = (v: any) => { if (v === '' || v == null) return null; const n = parseFloat(v); return isNaN(n) ? null : n; };
@@ -753,8 +754,8 @@ export async function GET(request: NextRequest) {
     if (executiveId) { whereClause += ' AND sl.CM_Sales_Executive_ID = ?'; params.push(executiveId); }
     if (industrialId) { whereClause += ' AND sl.CM_Industrial_ID = ?'; params.push(industrialId); }
     if (categoryId) { whereClause += ' AND sl.CM_Category_ID = ?'; params.push(categoryId); }
-    if (fromDate) { whereClause += ' AND DATE(sl.CM_Created_At) >= ?'; params.push(formatDbDate(fromDate)); }
-    if (toDate) { whereClause += ' AND DATE(sl.CM_Created_At) <= ?'; params.push(formatDbDate(toDate)); }
+    if (fromDate) { whereClause += ' AND sl.CM_Created_At >= ?'; params.push(formatDbDate(fromDate)); }
+    if (toDate) { whereClause += ' AND sl.CM_Created_At < DATE_ADD(?, INTERVAL 1 DAY)'; params.push(formatDbDate(toDate)); }
     const cleanSearch = search ? String(search).trim() : '';
     if (cleanSearch) {
       const s = `%${cleanSearch}%`;
@@ -788,8 +789,8 @@ export async function GET(request: NextRequest) {
     if (executiveId) { statsWhere += ' AND sl.CM_Sales_Executive_ID = ?'; statsParams.push(executiveId); }
     if (industrialId) { statsWhere += ' AND sl.CM_Industrial_ID = ?'; statsParams.push(industrialId); }
     if (categoryId) { statsWhere += ' AND sl.CM_Category_ID = ?'; statsParams.push(categoryId); }
-    if (fromDate) { statsWhere += ' AND DATE(sl.CM_Created_At) >= ?'; statsParams.push(formatDbDate(fromDate)); }
-    if (toDate) { statsWhere += ' AND DATE(sl.CM_Created_At) <= ?'; statsParams.push(formatDbDate(toDate)); }
+    if (fromDate) { statsWhere += ' AND sl.CM_Created_At >= ?'; statsParams.push(formatDbDate(fromDate)); }
+    if (toDate) { statsWhere += ' AND sl.CM_Created_At < DATE_ADD(?, INTERVAL 1 DAY)'; statsParams.push(formatDbDate(toDate)); }
     if (cleanSearch) {
       const s = `%${cleanSearch}%`;
       const cleanPhone = cleanSearch.replace(/\s+/g, '');
@@ -816,66 +817,53 @@ export async function GET(request: NextRequest) {
       statsParams.push(s, s, s, sPhone, s, sPhone, s, s, s, s, s, s, s, s, s, s);
     }
 
+    const statsCacheKey = `sales-leads:stats:${executiveId || ''}:${industrialId || ''}:${categoryId || ''}:${fromDate || ''}:${toDate || ''}:${cleanSearch}`;
+
     const queries: Promise<any>[] = [
-      db.query(`
-        SELECT 
-          COUNT(DISTINCT sl.CM_Lead_ID) AS total,
-          SUM(CASE WHEN sl.CM_Lead_Status = 'New Lead' THEN 1 ELSE 0 END) AS newLead,
-          SUM(CASE WHEN sl.CM_Lead_Status = 'Converted' OR sl.CM_Followup_Status = 'Converted' OR lv.Last_Visit_Status = 'Converted' THEN 1 ELSE 0 END) AS converted,
-          SUM(CASE WHEN sl.CM_Lead_Status = 'Proposal Sent' OR sl.CM_Followup_Status = 'Proposal Sent' OR prop.has_prop = 1 OR lv.Last_Visit_Status = 'Proposal Sent' THEN 1 ELSE 0 END) AS proposalSent,
-          SUM(CASE WHEN sl.CM_Lead_Status IN ('Rejected', 'Not Interested') OR sl.CM_Followup_Status IN ('Rejected', 'Not Interested') OR ni.has_ni = 1 OR lv.Last_Visit_Status IN ('Rejected', 'Not Interested') THEN 1 ELSE 0 END) AS notInterested
-        FROM ccms_sales_lead sl
-        LEFT JOIN ccms_users u ON sl.CM_Sales_Executive_ID COLLATE utf8mb4_general_ci = u.CM_User_ID COLLATE utf8mb4_general_ci
-        LEFT JOIN ccms_industrial ind ON sl.CM_Industrial_ID = ind.CM_Industrial_ID
-        LEFT JOIN ccms_sales_category cat ON sl.CM_Category_ID = cat.CM_Category_ID
-        LEFT JOIN ccms_sales_subcategory sub ON sl.CM_Subcategory_ID = sub.CM_Subcategory_ID
-        LEFT JOIN (
-          SELECT v1.CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, v1.CM_Visit_Status AS Last_Visit_Status
-          FROM ccms_sales_visit v1
-          INNER JOIN (
-            SELECT CM_Lead_ID, MAX(CM_Visit_ID) AS max_id
+      globalCache.getOrSet(statsCacheKey, 20_000, async () => {
+        const [rows]: any = await db.query(`
+          SELECT 
+            COUNT(DISTINCT sl.CM_Lead_ID) AS total,
+            SUM(CASE WHEN sl.CM_Lead_Status = 'New Lead' THEN 1 ELSE 0 END) AS newLead,
+            SUM(CASE WHEN sl.CM_Lead_Status = 'Converted' OR sl.CM_Followup_Status = 'Converted' OR lv.Last_Visit_Status = 'Converted' THEN 1 ELSE 0 END) AS converted,
+            SUM(CASE WHEN sl.CM_Lead_Status = 'Proposal Sent' OR sl.CM_Followup_Status = 'Proposal Sent' OR prop.has_prop = 1 OR lv.Last_Visit_Status = 'Proposal Sent' THEN 1 ELSE 0 END) AS proposalSent,
+            SUM(CASE WHEN sl.CM_Lead_Status IN ('Rejected', 'Not Interested') OR sl.CM_Followup_Status IN ('Rejected', 'Not Interested') OR ni.has_ni = 1 OR lv.Last_Visit_Status IN ('Rejected', 'Not Interested') THEN 1 ELSE 0 END) AS notInterested
+          FROM ccms_sales_lead sl
+          LEFT JOIN ccms_users u ON sl.CM_Sales_Executive_ID COLLATE utf8mb4_general_ci = u.CM_User_ID COLLATE utf8mb4_general_ci
+          LEFT JOIN ccms_industrial ind ON sl.CM_Industrial_ID = ind.CM_Industrial_ID
+          LEFT JOIN ccms_sales_category cat ON sl.CM_Category_ID = cat.CM_Category_ID
+          LEFT JOIN ccms_sales_subcategory sub ON sl.CM_Subcategory_ID = sub.CM_Subcategory_ID
+          LEFT JOIN (
+            SELECT v1.CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, v1.CM_Visit_Status AS Last_Visit_Status
+            FROM ccms_sales_visit v1
+            INNER JOIN (
+              SELECT CM_Lead_ID, MAX(CM_Visit_ID) AS max_id
+              FROM ccms_sales_visit
+              WHERE CM_Is_Deleted = 0
+              GROUP BY CM_Lead_ID
+            ) v2 ON v1.CM_Lead_ID = v2.CM_Lead_ID AND v1.CM_Visit_ID = v2.max_id
+          ) lv ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = lv.CM_Lead_ID
+          LEFT JOIN (
+            SELECT CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, 1 AS has_prop
             FROM ccms_sales_visit
-            WHERE CM_Is_Deleted = 0
+            WHERE CM_Is_Deleted = 0 AND CM_Visit_Status = 'Proposal Sent'
             GROUP BY CM_Lead_ID
-          ) v2 ON v1.CM_Lead_ID = v2.CM_Lead_ID AND v1.CM_Visit_ID = v2.max_id
-        ) lv ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = lv.CM_Lead_ID
-        LEFT JOIN (
-          SELECT CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, 1 AS has_prop
-          FROM ccms_sales_visit
-          WHERE CM_Is_Deleted = 0 AND CM_Visit_Status = 'Proposal Sent'
-          GROUP BY CM_Lead_ID
-        ) prop ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = prop.CM_Lead_ID
-        LEFT JOIN (
-          SELECT CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, 1 AS has_ni
-          FROM ccms_sales_visit
-          WHERE CM_Is_Deleted = 0 AND CM_Visit_Status IN ('Rejected', 'Not Interested')
-          GROUP BY CM_Lead_ID
-        ) ni ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = ni.CM_Lead_ID
-        ${statsWhere}
-      `, statsParams),
+          ) prop ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = prop.CM_Lead_ID
+          LEFT JOIN (
+            SELECT CM_Lead_ID COLLATE utf8mb4_general_ci AS CM_Lead_ID, 1 AS has_ni
+            FROM ccms_sales_visit
+            WHERE CM_Is_Deleted = 0 AND CM_Visit_Status IN ('Rejected', 'Not Interested')
+            GROUP BY CM_Lead_ID
+          ) ni ON sl.CM_Lead_ID COLLATE utf8mb4_general_ci = ni.CM_Lead_ID
+          ${statsWhere}
+        `, statsParams);
+        return rows;
+      }),
 
       db.query(`
         SELECT sl.*, u.CM_Full_Name AS Executive_Name,
           ind.CM_Industrial_Name, cat.CM_Category_Name, sub.CM_Subcategory_Name,
-          (SELECT COUNT(*) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS visit_count,
-          (SELECT COUNT(DISTINCT DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS followup_visit_days,
-          (SELECT MIN(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS first_visit_date,
-          (SELECT MAX(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0) AS last_visit_date,
-          COALESCE(
-            DATEDIFF(
-              (SELECT MAX(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0),
-              (SELECT MIN(DATE(sv.CM_Visit_Date)) FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0)
-            ) + 1,
-            0
-          ) AS followup_span_days,
-          (SELECT COALESCE(SUM(CM_Amount), 0) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Payment_Status = 'Paid' AND sp.CM_Payment_Type != 'Domain Payment' AND sp.CM_Is_Deleted = 0) AS total_paid,
-          (SELECT COALESCE(SUM(CM_Amount), 0) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Payment_Status = 'Pending' AND sp.CM_Is_Deleted = 0) AS total_pending,
-          (SELECT COUNT(*) FROM ccms_sales_payment sp WHERE sp.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sp.CM_Is_Deleted = 0) AS payment_count,
-          (SELECT COUNT(*) FROM ccms_sales_lead_projects WHERE CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND CM_Is_Deleted = 0 AND CM_Proposal_Doc IS NOT NULL AND CM_Proposal_Doc != '') + (CASE WHEN sl.CM_Proposal_Doc IS NOT NULL AND sl.CM_Proposal_Doc != '' THEN 1 ELSE 0 END) AS proposal_count,
-          (SELECT sv.CM_Visit_Status FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0 ORDER BY sv.CM_Visit_Date DESC, sv.CM_Visit_ID DESC LIMIT 1) AS Last_Visit_Status,
-          (SELECT 1 FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0 AND sv.CM_Visit_Status = 'Proposal Sent' LIMIT 1) AS Had_Proposal_Sent,
-          (SELECT 1 FROM ccms_sales_visit sv WHERE sv.CM_Lead_ID COLLATE utf8mb4_general_ci = sl.CM_Lead_ID COLLATE utf8mb4_general_ci AND sv.CM_Is_Deleted = 0 AND sv.CM_Visit_Status IN ('Rejected', 'Not Interested') LIMIT 1) AS Had_Not_Interested
-
+          (CASE WHEN sl.CM_Proposal_Doc IS NOT NULL AND sl.CM_Proposal_Doc != '' THEN 1 ELSE 0 END) AS lead_has_proposal
         FROM ccms_sales_lead sl
         LEFT JOIN ccms_users u ON sl.CM_Sales_Executive_ID COLLATE utf8mb4_general_ci = u.CM_User_ID COLLATE utf8mb4_general_ci
         LEFT JOIN ccms_industrial ind ON sl.CM_Industrial_ID = ind.CM_Industrial_ID
@@ -902,9 +890,95 @@ export async function GET(request: NextRequest) {
     }
 
     const results = await Promise.all(queries);
-    const statsResult = results[0][0];
-    const leadsRows = results[1][0];
+    const statsResult = results[0].value;
+    const rawLeadsRows: any[] = results[1][0] || [];
     const countResult = status ? results[2][0] : null;
+
+    // Batch-fetch visit, payment, and proposal aggregates for ONLY the current page's leads (3 queries instead of 600+ correlated subqueries)
+    let leadsRows = rawLeadsRows;
+    if (rawLeadsRows.length > 0) {
+      const pageLeadIds = rawLeadsRows.map((l) => l.CM_Lead_ID);
+      const placeholders = pageLeadIds.map(() => '?').join(',');
+
+      const [[visitAggs], [payAggs], [projAggs]]: any = await Promise.all([
+        db.query(
+          `SELECT
+             sv.CM_Lead_ID,
+             COUNT(*) AS visit_count,
+             COUNT(DISTINCT DATE(sv.CM_Visit_Date)) AS followup_visit_days,
+             MIN(DATE(sv.CM_Visit_Date)) AS first_visit_date,
+             MAX(DATE(sv.CM_Visit_Date)) AS last_visit_date,
+             MAX(CASE WHEN sv.CM_Visit_Status = 'Proposal Sent' THEN 1 ELSE 0 END) AS Had_Proposal_Sent,
+             MAX(CASE WHEN sv.CM_Visit_Status IN ('Rejected', 'Not Interested') THEN 1 ELSE 0 END) AS Had_Not_Interested,
+             SUBSTRING_INDEX(GROUP_CONCAT(sv.CM_Visit_Status ORDER BY sv.CM_Visit_Date DESC, sv.CM_Visit_ID DESC SEPARATOR '||'), '||', 1) AS Last_Visit_Status
+           FROM ccms_sales_visit sv
+           WHERE sv.CM_Is_Deleted = 0
+             AND sv.CM_Lead_ID IN (${placeholders})
+           GROUP BY sv.CM_Lead_ID`,
+          pageLeadIds
+        ),
+        db.query(
+          `SELECT
+             sp.CM_Lead_ID,
+             COALESCE(SUM(CASE WHEN sp.CM_Payment_Status = 'Paid' AND sp.CM_Payment_Type != 'Domain Payment' THEN sp.CM_Amount ELSE 0 END), 0) AS total_paid,
+             COALESCE(SUM(CASE WHEN sp.CM_Payment_Status = 'Pending' THEN sp.CM_Amount ELSE 0 END), 0) AS total_pending,
+             COUNT(*) AS payment_count
+           FROM ccms_sales_payment sp
+           WHERE sp.CM_Is_Deleted = 0
+             AND sp.CM_Lead_ID IN (${placeholders})
+           GROUP BY sp.CM_Lead_ID`,
+          pageLeadIds
+        ),
+        db.query(
+          `SELECT
+             CM_Lead_ID,
+             COUNT(*) AS proj_proposal_count
+           FROM ccms_sales_lead_projects
+           WHERE CM_Is_Deleted = 0
+             AND CM_Proposal_Doc IS NOT NULL
+             AND CM_Proposal_Doc != ''
+             AND CM_Lead_ID IN (${placeholders})
+           GROUP BY CM_Lead_ID`,
+          pageLeadIds
+        ),
+      ]);
+
+      const visitMap = new Map((visitAggs || []).map((v: any) => [String(v.CM_Lead_ID), v]));
+      const payMap = new Map((payAggs || []).map((p: any) => [String(p.CM_Lead_ID), p]));
+      const projMap = new Map((projAggs || []).map((pr: any) => [String(pr.CM_Lead_ID), pr]));
+
+      leadsRows = rawLeadsRows.map((lead: any) => {
+        const key = String(lead.CM_Lead_ID);
+        const v: any = visitMap.get(key);
+        const p: any = payMap.get(key);
+        const pr: any = projMap.get(key);
+
+        let spanDays = 0;
+        if (v?.first_visit_date && v?.last_visit_date) {
+          const d1 = new Date(v.first_visit_date).getTime();
+          const d2 = new Date(v.last_visit_date).getTime();
+          if (!isNaN(d1) && !isNaN(d2)) {
+            spanDays = Math.round((d2 - d1) / 86400000) + 1;
+          }
+        }
+
+        return {
+          ...lead,
+          visit_count: Number(v?.visit_count || 0),
+          followup_visit_days: Number(v?.followup_visit_days || 0),
+          first_visit_date: v?.first_visit_date || null,
+          last_visit_date: v?.last_visit_date || null,
+          followup_span_days: spanDays,
+          total_paid: Number(p?.total_paid || 0),
+          total_pending: Number(p?.total_pending || 0),
+          payment_count: Number(p?.payment_count || 0),
+          proposal_count: Number(pr?.proj_proposal_count || 0) + Number(lead.lead_has_proposal || 0),
+          Last_Visit_Status: v?.Last_Visit_Status || null,
+          Had_Proposal_Sent: v?.Had_Proposal_Sent ? 1 : null,
+          Had_Not_Interested: v?.Had_Not_Interested ? 1 : null,
+        };
+      });
+    }
 
     const total = status ? Number(countResult?.[0]?.total || 0) : Number(statsResult?.[0]?.total || 0);
 

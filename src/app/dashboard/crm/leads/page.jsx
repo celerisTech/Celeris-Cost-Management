@@ -15,11 +15,12 @@ import { FiRotateCcw } from "react-icons/fi";
 import { useAuthStore } from "../../../store/useAuthScreenStore";
 import toast from "react-hot-toast";
 import * as XLSX from "xlsx";
-import VisitStatusMasterPage from "../master/visit-status/page";
-import VisitProductsMasterPage from "../master/visit-products/page";
-import VisitFormModal from "../components/VisitFormModal";
-import LeadFormModal from "../components/LeadFormModal";
-import LeadProjectFormModal from "../components/LeadProjectFormModal";
+import dynamic from "next/dynamic";
+const VisitStatusMasterPage = dynamic(() => import("../master/visit-status/page"), { ssr: false });
+const VisitProductsMasterPage = dynamic(() => import("../master/visit-products/page"), { ssr: false });
+const VisitFormModal = dynamic(() => import("../components/VisitFormModal"), { ssr: false });
+const LeadFormModal = dynamic(() => import("../components/LeadFormModal"), { ssr: false });
+const LeadProjectFormModal = dynamic(() => import("../components/LeadProjectFormModal"), { ssr: false });
 
 const STATUS_OPTIONS = [
   "New Lead", "Follow-up Call", "Visited", "Demo Given", "Proposal Sent",
