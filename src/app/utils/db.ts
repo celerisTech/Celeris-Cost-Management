@@ -37,7 +37,8 @@ async function getDb(): Promise<mysql.Pool> {
 
   if (needsPool) {
     const isProd = process.env.NODE_ENV === 'production';
-    const defaultPoolSize = isProd ? 100 : 30;
+    const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const defaultPoolSize = isServerless ? 10 : (isProd ? 50 : 25);
     const poolSize = Number(process.env.DB_POOL_SIZE || defaultPoolSize);
     const config: DbConfig = {
       host: (!process.env.DB_HOST || process.env.DB_HOST === 'localhost') ? '127.0.0.1' : process.env.DB_HOST,
@@ -47,9 +48,9 @@ async function getDb(): Promise<mysql.Pool> {
       waitForConnections: true,
       connectionLimit: poolSize,
       maxIdle: poolSize,
-      idleTimeout: 60000,
+      idleTimeout: isServerless ? 30000 : 60000,
       queueLimit: Number(process.env.DB_QUEUE_LIMIT || 5000),
-      connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || 10000),
+      connectTimeout: Number(process.env.DB_CONNECT_TIMEOUT || (isServerless ? 5000 : 10000)),
       multipleStatements: false,
       dateStrings: true,
       timezone: '+00:00',

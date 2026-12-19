@@ -219,7 +219,7 @@ const Sidebar = ({
 
           <button
             onClick={onToggle}
-            className="flex w-7 h-7 bg-white rounded-full border border-slate-200/90 shadow-2xs items-center justify-center text-slate-600 hover:text-slate-900 transition-all shrink-0 cursor-pointer hover:bg-slate-50"
+            className="flex w-7 h-7 items-center justify-center text-slate-600 transition-all shrink-0 cursor-pointer"
             title={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
             {isSidebarOpen ? (

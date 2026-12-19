@@ -4,9 +4,10 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
 import Sidebar from "./navbar/Sidebar";
 import MobileToggle from "./navbar/MobileToggle";
-import EmployeeChatWidget from "./EmployeeChatWidget";
+const EmployeeChatWidget = dynamic(() => import("./EmployeeChatWidget"), { ssr: false });
 import { useAuthStore, useNotificationStore } from "../store/useAuthScreenStore";
 
 const Navbar = () => {
